@@ -88,8 +88,10 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install package
-        run: pip install -e .
+      - name: Install package with dev dependencies
+        # The API smoke test uses fastapi.testclient, which needs a test client
+        # dependency; installing only the runtime extras would make it fail.
+        run: pip install -e ".[dev]"
 
       - name: The risky fixture must fail
         run: |
