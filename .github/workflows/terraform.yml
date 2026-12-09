@@ -47,6 +47,10 @@ jobs:
     needs: validate
     # A plan needs cloud credentials, so it only runs where they exist.
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    env:
+      # `secrets` is not available in a step-level `if`, so it is mapped onto an
+      # env var first and the steps test that.
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,18 +61,18 @@ jobs:
       # `secrets` is not available in a job-level `if`, so each step that needs
       # credentials is guarded individually and the job passes when they are absent.
       - name: Configure AWS credentials
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
 
       - name: Terraform init
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         run: terraform init -input=false
 
       - name: Terraform plan
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         run: |
           terraform plan \
             -var="certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}" \
@@ -78,7 +82,7 @@ jobs:
 
       - name: Review the plan with DriftGuard
         id: review
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         run: |
           terraform show -json tfplan > plan.json
           pip install -e .
@@ -89,7 +93,7 @@ jobs:
           echo "exit=$status" >> "$GITHUB_OUTPUT"
 
       - name: Post the review as a PR comment
-        if: ${{ github.event_name == 'pull_request' && secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ github.event_name == 'pull_request' && env.AWS_DEPLOY_ROLE_ARN != '' }}
         uses: actions/github-script@v7
         with:
           script: |
@@ -109,13 +113,13 @@ jobs:
           exit 1
 
       - name: Report a skipped review
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN == '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN == '' }}
         run: |
           echo "::notice::AWS_DEPLOY_ROLE_ARN is not configured, so the plan and the \
           DriftGuard review were skipped. Add the secret to enable them; fmt + validate still ran."
 
       - name: Upload plan artefact
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
@@ -130,6 +134,8 @@ jobs:
     needs: plan
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -138,18 +144,18 @@ jobs:
           terraform_version: "1.9.8"
 
       - name: Configure AWS credentials
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
 
       - name: Terraform init
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         run: terraform init -input=false
 
       - name: Terraform apply
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN != '' }}
         run: |
           terraform apply \
             -var="certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}" \
@@ -157,5 +163,5 @@ jobs:
             -auto-approve -input=false
 
       - name: Report a skipped apply
-        if: ${{ secrets.AWS_DEPLOY_ROLE_ARN == '' }}
+        if: ${{ env.AWS_DEPLOY_ROLE_ARN == '' }}
         run: echo "::notice::AWS_DEPLOY_ROLE_ARN is not configured, so nothing was applied."
