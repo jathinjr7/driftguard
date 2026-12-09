@@ -1,0 +1,1857 @@
+{
+ "plan-risky": {
+  "review": {
+   "verdict": "fail",
+   "headline": "This plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).",
+   "headline_source": "template",
+   "plan": {
+    "counts": {
+     "create": 10,
+     "update": 1,
+     "delete": 0,
+     "replace": 1
+    },
+    "total_changes": 12,
+    "destructive": 1,
+    "terraform_version": "1.9.8"
+   },
+   "policy": {
+    "verdict": "fail",
+    "posture_score": 2,
+    "rules_evaluated": 24,
+    "resources_evaluated": 12,
+    "total_findings": 16,
+    "blocking_findings": 8,
+    "by_severity": {
+     "critical": 3,
+     "high": 5,
+     "medium": 2,
+     "low": 5,
+     "info": 1
+    },
+    "by_category": {
+     "security": 7,
+     "cost": 4,
+     "reliability": 1,
+     "compliance": 0,
+     "hygiene": 2,
+     "destruction": 2
+    },
+    "suppressed": 0,
+    "suppressed_rules": [],
+    "rule_errors": 0,
+    "evaluated_at": "2026-12-09T08:41:04.392235+00:00"
+   },
+   "findings": [
+    {
+     "rule_id": "DST001",
+     "title": "Stateful resource destroyed or replaced",
+     "severity": "critical",
+     "category": "destruction",
+     "resource": "aws_db_instance.orders",
+     "resource_type": "aws_db_instance",
+     "message": "aws_db_instance orders will be replaced (destroy then recreate). Stateful services lose their data on delete; confirm a backup exists and that the replacement is intentional.",
+     "remediation": "Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.",
+     "framework": "AWS Well-Architected",
+     "control": "REL09-BP03",
+     "attribute": null,
+     "details": {
+      "replacement": true
+     }
+    },
+    {
+     "rule_id": "SEC001",
+     "title": "S3 bucket with public ACL",
+     "severity": "critical",
+     "category": "security",
+     "resource": "aws_s3_bucket.customer_exports",
+     "resource_type": "aws_s3_bucket",
+     "message": "S3 bucket customer_exports is created with a public ACL 'public-read'. Anyone on the internet can enumerate or read this bucket.",
+     "remediation": "Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.",
+     "framework": "CIS AWS Foundations",
+     "control": "2.1.5",
+     "attribute": "acl",
+     "details": {
+      "acl": "public-read"
+     }
+    },
+    {
+     "rule_id": "SEC007",
+     "title": "IAM policy with wildcard action",
+     "severity": "critical",
+     "category": "security",
+     "resource": "aws_iam_policy.deploy",
+     "resource_type": "aws_iam_policy",
+     "message": "IAM policy on deploy grants 'Action: *' with Allow. This is full administrative privilege.",
+     "remediation": "Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.",
+     "framework": "CIS AWS Foundations",
+     "control": "1.16",
+     "attribute": "policy",
+     "details": {
+      "statement_action": "*"
+     }
+    },
+    {
+     "rule_id": "DST002",
+     "title": "S3 force_destroy enabled",
+     "severity": "high",
+     "category": "destruction",
+     "resource": "aws_s3_bucket.customer_exports",
+     "resource_type": "aws_s3_bucket",
+     "message": "force_destroy is enabled on customer_exports: a future destroy will delete the bucket contents without warning.",
+     "remediation": "Leave force_destroy = false outside of ephemeral test environments.",
+     "framework": "AWS Well-Architected",
+     "control": "REL09-BP03",
+     "attribute": "force_destroy",
+     "details": {}
+    },
+    {
+     "rule_id": "REL001",
+     "title": "Deletion protection disabled",
+     "severity": "high",
+     "category": "reliability",
+     "resource": "aws_db_instance.analytics",
+     "resource_type": "aws_db_instance",
+     "message": "Deletion protection is being turned off on analytics, so a single careless command or a bad plan can destroy this stateful resource.",
+     "remediation": "Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.",
+     "framework": "AWS Well-Architected",
+     "control": "REL09-BP02",
+     "attribute": "deletion_protection",
+     "details": {}
+    },
+    {
+     "rule_id": "SEC002",
+     "title": "S3 bucket without default encryption",
+     "severity": "high",
+     "category": "security",
+     "resource": "aws_s3_bucket.customer_exports",
+     "resource_type": "aws_s3_bucket",
+     "message": "S3 bucket customer_exports is created without default server-side encryption at rest.",
+     "remediation": "Add a server_side_encryption_configuration block using aws:kms or AES256.",
+     "framework": "CIS AWS Foundations",
+     "control": "2.1.1",
+     "attribute": "server_side_encryption_configuration",
+     "details": {}
+    },
+    {
+     "rule_id": "SEC004",
+     "title": "Security group open to the internet",
+     "severity": "high",
+     "category": "security",
+     "resource": "aws_security_group.bastion",
+     "resource_type": "aws_security_group",
+     "message": "Security group bastion allows ingress from 0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin access.",
+     "remediation": "Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.",
+     "framework": "CIS AWS Foundations",
+     "control": "5.2",
+     "attribute": "ingress",
+     "details": {
+      "from_port": 22,
+      "to_port": 22,
+      "sensitive_port": true
+     }
+    },
+    {
+     "rule_id": "SEC012",
+     "title": "Unencrypted EBS volume",
+     "severity": "high",
+     "category": "security",
+     "resource": "aws_ebs_volume.data",
+     "resource_type": "aws_ebs_volume",
+     "message": "EBS volume data is created unencrypted.",
+     "remediation": "Set encrypted = true, or enable account-level EBS encryption by default.",
+     "framework": "CIS AWS Foundations",
+     "control": "2.2.1",
+     "attribute": "encrypted",
+     "details": {}
+    },
+    {
+     "rule_id": "COST001",
+     "title": "Very large instance class",
+     "severity": "medium",
+     "category": "cost",
+     "resource": "aws_instance.jenkins",
+     "resource_type": "aws_instance",
+     "message": "jenkins is provisioned as m5.8xlarge, a very large instance class. Confirm the workload needs it; rightsizing is the single largest lever on EC2 spend.",
+     "remediation": "Check Compute Optimizer or RDS Performance Insights for actual utilisation before provisioning; rightsizing typically saves 30-40%.",
+     "framework": "FinOps",
+     "control": "Rightsizing",
+     "attribute": "instance_type",
+     "details": {
+      "instance_type": "m5.8xlarge"
+     }
+    },
+    {
+     "rule_id": "SEC010",
+     "title": "KMS key without rotation",
+     "severity": "medium",
+     "category": "security",
+     "resource": "aws_kms_key.logs",
+     "resource_type": "aws_kms_key",
+     "message": "KMS key logs is created without automatic key rotation.",
+     "remediation": "Set enable_key_rotation = true.",
+     "framework": "CIS AWS Foundations",
+     "control": "3.7",
+     "attribute": "enable_key_rotation",
+     "details": {}
+    },
+    {
+     "rule_id": "COST003",
+     "title": "gp2 volume instead of gp3",
+     "severity": "low",
+     "category": "cost",
+     "resource": "aws_ebs_volume.data",
+     "resource_type": "aws_ebs_volume",
+     "message": "Volume data uses gp2; gp3 is ~20% cheaper per GB at the same or better baseline performance.",
+     "remediation": "Set type = 'gp3'; the migration is online and reversible.",
+     "framework": "FinOps",
+     "control": "Storage class",
+     "attribute": "type",
+     "details": {}
+    },
+    {
+     "rule_id": "COST004",
+     "title": "Log group without retention",
+     "severity": "low",
+     "category": "cost",
+     "resource": "aws_cloudwatch_log_group.app",
+     "resource_type": "aws_cloudwatch_log_group",
+     "message": "Log group app has no retention policy, so logs are retained and billed forever.",
+     "remediation": "Set retention_in_days to a deliberate value (30 in prod, 7 in dev).",
+     "framework": "FinOps",
+     "control": "Observability spend",
+     "attribute": "retention_in_days",
+     "details": {}
+    },
+    {
+     "rule_id": "HYG001",
+     "title": "Missing required tags",
+     "severity": "low",
+     "category": "hygiene",
+     "resource": "aws_s3_bucket.customer_exports",
+     "resource_type": "aws_s3_bucket",
+     "message": "customer_exports is created without required tag(s): Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.",
+     "remediation": "Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.",
+     "framework": "FinOps",
+     "control": "Cost allocation",
+     "attribute": "tags",
+     "details": {
+      "missing": [
+       "Owner",
+       "CostCenter"
+      ]
+     }
+    },
+    {
+     "rule_id": "HYG001",
+     "title": "Missing required tags",
+     "severity": "low",
+     "category": "hygiene",
+     "resource": "aws_sqs_queue.jobs",
+     "resource_type": "aws_sqs_queue",
+     "message": "jobs is created without required tag(s): Environment, Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.",
+     "remediation": "Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.",
+     "framework": "FinOps",
+     "control": "Cost allocation",
+     "attribute": "tags",
+     "details": {
+      "missing": [
+       "Environment",
+       "Owner",
+       "CostCenter"
+      ]
+     }
+    },
+    {
+     "rule_id": "SEC013",
+     "title": "Unrestricted security group egress",
+     "severity": "low",
+     "category": "security",
+     "resource": "aws_security_group.bastion",
+     "resource_type": "aws_security_group",
+     "message": "Security group bastion allows unrestricted egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope egress to known destinations where practical.",
+     "remediation": "Scope egress to the destination security groups or CIDRs the workload actually calls; use VPC endpoints for AWS APIs.",
+     "framework": "AWS Well-Architected",
+     "control": "SEC05-BP02",
+     "attribute": "egress",
+     "details": {}
+    },
+    {
+     "rule_id": "COST002",
+     "title": "Additional NAT gateway",
+     "severity": "info",
+     "category": "cost",
+     "resource": "aws_nat_gateway.az_b",
+     "resource_type": "aws_nat_gateway",
+     "message": "NAT gateway az_b adds a fixed hourly charge plus per-GB processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch traffic.",
+     "remediation": "Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid per-GB NAT processing on image pulls.",
+     "framework": "FinOps",
+     "control": "Network egress",
+     "attribute": null,
+     "details": {}
+    }
+   ],
+   "cost": {
+    "before_monthly": 1131.7,
+    "after_monthly": 2725.65,
+    "delta": 1593.95,
+    "annualized_delta": 19127.4,
+    "priced_resources": 6,
+    "threshold": 300.0,
+    "exceeds_threshold": true
+   },
+   "cost_estimates": [
+    {
+     "address": "aws_s3_bucket.customer_exports",
+     "resource_type": "aws_s3_bucket",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": [
+      "storage billed at $0.023/GB-month (size unknown from plan)"
+     ]
+    },
+    {
+     "address": "aws_security_group.bastion",
+     "resource_type": "aws_security_group",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": []
+    },
+    {
+     "address": "aws_db_instance.orders",
+     "resource_type": "aws_db_instance",
+     "before_monthly": 373.4,
+     "after_monthly": 746.8,
+     "delta": 373.4,
+     "drivers": [
+      "db.r5.large on-demand @ $0.240/hr",
+      "Multi-AZ standby doubles instance cost",
+      "200 GB gp2 storage @ $0.115/GB-month"
+     ]
+    },
+    {
+     "address": "aws_iam_policy.deploy",
+     "resource_type": "aws_iam_policy",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": []
+    },
+    {
+     "address": "aws_instance.jenkins",
+     "resource_type": "aws_instance",
+     "before_monthly": 0.0,
+     "after_monthly": 1121.28,
+     "delta": 1121.28,
+     "drivers": [
+      "m5.8xlarge on-demand @ $1.5360/hr"
+     ]
+    },
+    {
+     "address": "aws_cloudwatch_log_group.app",
+     "resource_type": "aws_cloudwatch_log_group",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": [
+      "unbounded retention \u2014 cost grows without limit"
+     ]
+    },
+    {
+     "address": "aws_nat_gateway.az_b",
+     "resource_type": "aws_nat_gateway",
+     "before_monthly": 0.0,
+     "after_monthly": 32.85,
+     "delta": 32.85,
+     "drivers": [
+      "$0.045/hr fixed + $0.045/GB processed"
+     ]
+    },
+    {
+     "address": "aws_kms_key.logs",
+     "resource_type": "aws_kms_key",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": []
+    },
+    {
+     "address": "aws_ebs_volume.data",
+     "resource_type": "aws_ebs_volume",
+     "before_monthly": 0.0,
+     "after_monthly": 50.0,
+     "delta": 50.0,
+     "drivers": [
+      "500 GB gp2 @ $0.10/GB-month"
+     ]
+    },
+    {
+     "address": "aws_db_instance.analytics",
+     "resource_type": "aws_db_instance",
+     "before_monthly": 758.3,
+     "after_monthly": 758.3,
+     "delta": 0.0,
+     "drivers": [
+      "db.r5.xlarge on-demand @ $0.480/hr",
+      "Multi-AZ standby doubles instance cost",
+      "500 GB gp2 storage @ $0.115/GB-month"
+     ]
+    },
+    {
+     "address": "aws_lb.api",
+     "resource_type": "aws_lb",
+     "before_monthly": 0.0,
+     "after_monthly": 16.43,
+     "delta": 16.43,
+     "drivers": [
+      "$0.0225/hr fixed + LCU charges"
+     ]
+    },
+    {
+     "address": "aws_sqs_queue.jobs",
+     "resource_type": "aws_sqs_queue",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": []
+    }
+   ],
+   "drift": null,
+   "drift_items": []
+  },
+  "changes": [
+   {
+    "address": "aws_s3_bucket.customer_exports",
+    "type": "aws_s3_bucket",
+    "name": "customer_exports",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "acl",
+      "before": null,
+      "after": "public-read",
+      "sensitive": false
+     },
+     {
+      "name": "bucket",
+      "before": null,
+      "after": "acme-customer-exports-prod",
+      "sensitive": false
+     },
+     {
+      "name": "bucket_domain_name",
+      "before": null,
+      "after": "<computed>",
+      "sensitive": false
+     },
+     {
+      "name": "force_destroy",
+      "before": null,
+      "after": true,
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_security_group.bastion",
+    "type": "aws_security_group",
+    "name": "bastion",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "description",
+      "before": null,
+      "after": "bastion access",
+      "sensitive": false
+     },
+     {
+      "name": "egress",
+      "before": null,
+      "after": [
+       {
+        "from_port": 0,
+        "to_port": 0,
+        "protocol": "-1",
+        "cidr_blocks": [
+         "0.0.0.0/0"
+        ]
+       }
+      ],
+      "sensitive": false
+     },
+     {
+      "name": "ingress",
+      "before": null,
+      "after": [
+       {
+        "from_port": 22,
+        "to_port": 22,
+        "protocol": "tcp",
+        "cidr_blocks": [
+         "0.0.0.0/0"
+        ],
+        "ipv6_cidr_blocks": []
+       },
+       {
+        "from_port": 443,
+        "to_port": 443,
+        "protocol": "tcp",
+        "cidr_blocks": [
+         "10.42.0.0/16"
+        ],
+        "ipv6_cidr_blocks": []
+       }
+      ],
+      "sensitive": false
+     },
+     {
+      "name": "name",
+      "before": null,
+      "after": "bastion",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "type": "aws_db_instance",
+    "name": "orders",
+    "provider": "aws",
+    "action": "replace",
+    "module": null,
+    "monthly_delta": 373.4,
+    "attributes": [
+     {
+      "name": "allocated_storage",
+      "before": 200,
+      "after": 400,
+      "sensitive": false
+     },
+     {
+      "name": "instance_class",
+      "before": "db.r5.large",
+      "after": "db.r5.xlarge",
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_iam_policy.deploy",
+    "type": "aws_iam_policy",
+    "name": "deploy",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "name",
+      "before": null,
+      "after": "ci-deploy",
+      "sensitive": false
+     },
+     {
+      "name": "policy",
+      "before": null,
+      "after": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_instance.jenkins",
+    "type": "aws_instance",
+    "name": "jenkins",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 1121.28,
+    "attributes": [
+     {
+      "name": "ami",
+      "before": null,
+      "after": "ami-0abc123",
+      "sensitive": false
+     },
+     {
+      "name": "instance_type",
+      "before": null,
+      "after": "m5.8xlarge",
+      "sensitive": false
+     },
+     {
+      "name": "private_ip",
+      "before": null,
+      "after": "<computed>",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_cloudwatch_log_group.app",
+    "type": "aws_cloudwatch_log_group",
+    "name": "app",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "name",
+      "before": null,
+      "after": "/app/prod",
+      "sensitive": false
+     },
+     {
+      "name": "retention_in_days",
+      "before": null,
+      "after": 0,
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_nat_gateway.az_b",
+    "type": "aws_nat_gateway",
+    "name": "az_b",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 32.85,
+    "attributes": [
+     {
+      "name": "allocation_id",
+      "before": null,
+      "after": "eipalloc-123",
+      "sensitive": false
+     },
+     {
+      "name": "subnet_id",
+      "before": null,
+      "after": "subnet-b",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_kms_key.logs",
+    "type": "aws_kms_key",
+    "name": "logs",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "description",
+      "before": null,
+      "after": "logs key",
+      "sensitive": false
+     },
+     {
+      "name": "enable_key_rotation",
+      "before": null,
+      "after": false,
+      "sensitive": false
+     },
+     {
+      "name": "key_id",
+      "before": null,
+      "after": "<computed>",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_ebs_volume.data",
+    "type": "aws_ebs_volume",
+    "name": "data",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 50.0,
+    "attributes": [
+     {
+      "name": "availability_zone",
+      "before": null,
+      "after": "ap-south-1a",
+      "sensitive": false
+     },
+     {
+      "name": "encrypted",
+      "before": null,
+      "after": false,
+      "sensitive": false
+     },
+     {
+      "name": "size",
+      "before": null,
+      "after": 500,
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     },
+     {
+      "name": "type",
+      "before": null,
+      "after": "gp2",
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_db_instance.analytics",
+    "type": "aws_db_instance",
+    "name": "analytics",
+    "provider": "aws",
+    "action": "update",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "deletion_protection",
+      "before": true,
+      "after": false,
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_lb.api",
+    "type": "aws_lb",
+    "name": "api",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 16.43,
+    "attributes": [
+     {
+      "name": "dns_name",
+      "before": null,
+      "after": "<computed>",
+      "sensitive": false
+     },
+     {
+      "name": "internal",
+      "before": null,
+      "after": false,
+      "sensitive": false
+     },
+     {
+      "name": "load_balancer_type",
+      "before": null,
+      "after": "application",
+      "sensitive": false
+     },
+     {
+      "name": "name",
+      "before": null,
+      "after": "api-prod",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_sqs_queue.jobs",
+    "type": "aws_sqs_queue",
+    "name": "jobs",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "delay_seconds",
+      "before": null,
+      "after": 0,
+      "sensitive": false
+     },
+     {
+      "name": "message_retention_seconds",
+      "before": null,
+      "after": 345600,
+      "sensitive": false
+     },
+     {
+      "name": "name",
+      "before": null,
+      "after": "jobs-prod",
+      "sensitive": false
+     }
+    ]
+   }
+  ],
+  "cost_estimates": [
+   {
+    "address": "aws_s3_bucket.customer_exports",
+    "resource_type": "aws_s3_bucket",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": [
+     "storage billed at $0.023/GB-month (size unknown from plan)"
+    ]
+   },
+   {
+    "address": "aws_security_group.bastion",
+    "resource_type": "aws_security_group",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": []
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "resource_type": "aws_db_instance",
+    "before_monthly": 373.4,
+    "after_monthly": 746.8,
+    "delta": 373.4,
+    "drivers": [
+     "db.r5.large on-demand @ $0.240/hr",
+     "Multi-AZ standby doubles instance cost",
+     "200 GB gp2 storage @ $0.115/GB-month"
+    ]
+   },
+   {
+    "address": "aws_iam_policy.deploy",
+    "resource_type": "aws_iam_policy",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": []
+   },
+   {
+    "address": "aws_instance.jenkins",
+    "resource_type": "aws_instance",
+    "before_monthly": 0.0,
+    "after_monthly": 1121.28,
+    "delta": 1121.28,
+    "drivers": [
+     "m5.8xlarge on-demand @ $1.5360/hr"
+    ]
+   },
+   {
+    "address": "aws_cloudwatch_log_group.app",
+    "resource_type": "aws_cloudwatch_log_group",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": [
+     "unbounded retention \u2014 cost grows without limit"
+    ]
+   },
+   {
+    "address": "aws_nat_gateway.az_b",
+    "resource_type": "aws_nat_gateway",
+    "before_monthly": 0.0,
+    "after_monthly": 32.85,
+    "delta": 32.85,
+    "drivers": [
+     "$0.045/hr fixed + $0.045/GB processed"
+    ]
+   },
+   {
+    "address": "aws_kms_key.logs",
+    "resource_type": "aws_kms_key",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": []
+   },
+   {
+    "address": "aws_ebs_volume.data",
+    "resource_type": "aws_ebs_volume",
+    "before_monthly": 0.0,
+    "after_monthly": 50.0,
+    "delta": 50.0,
+    "drivers": [
+     "500 GB gp2 @ $0.10/GB-month"
+    ]
+   },
+   {
+    "address": "aws_db_instance.analytics",
+    "resource_type": "aws_db_instance",
+    "before_monthly": 758.3,
+    "after_monthly": 758.3,
+    "delta": 0.0,
+    "drivers": [
+     "db.r5.xlarge on-demand @ $0.480/hr",
+     "Multi-AZ standby doubles instance cost",
+     "500 GB gp2 storage @ $0.115/GB-month"
+    ]
+   },
+   {
+    "address": "aws_lb.api",
+    "resource_type": "aws_lb",
+    "before_monthly": 0.0,
+    "after_monthly": 16.43,
+    "delta": 16.43,
+    "drivers": [
+     "$0.0225/hr fixed + LCU charges"
+    ]
+   },
+   {
+    "address": "aws_sqs_queue.jobs",
+    "resource_type": "aws_sqs_queue",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": []
+   }
+  ],
+  "markdown": "## DriftGuard plan review ![blocked](https://img.shields.io/badge/policy-blocked-critical)\n\nThis plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).\n\n| | |\n| --- | --- |\n| **Verdict** | `FAIL` |\n| **Posture score** | 2/100 |\n| **Changes** | +10 ~1 -0 !1 |\n| **Findings** | 16 total, 8 blocking |\n| **Monthly cost delta** | $1,593.95 ($19,127.40/yr) |\n\n### Blocking findings\n\n- :red_circle: **DST001 Stateful resource destroyed or replaced** (`critical`) \u2014 `aws_db_instance.orders`\n  - aws_db_instance orders will be replaced (destroy then recreate). Stateful services lose their data on delete; confirm a backup exists and that the replacement is intentional.\n  - _Fix_: Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.\n- :red_circle: **SEC001 S3 bucket with public ACL** (`critical`) \u2014 `aws_s3_bucket.customer_exports`\n  - S3 bucket customer_exports is created with a public ACL 'public-read'. Anyone on the internet can enumerate or read this bucket.\n  - _Fix_: Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.\n- :red_circle: **SEC007 IAM policy with wildcard action** (`critical`) \u2014 `aws_iam_policy.deploy`\n  - IAM policy on deploy grants 'Action: *' with Allow. This is full administrative privilege.\n  - _Fix_: Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.\n- :orange_circle: **DST002 S3 force_destroy enabled** (`high`) \u2014 `aws_s3_bucket.customer_exports`\n  - force_destroy is enabled on customer_exports: a future destroy will delete the bucket contents without warning.\n  - _Fix_: Leave force_destroy = false outside of ephemeral test environments.\n- :orange_circle: **REL001 Deletion protection disabled** (`high`) \u2014 `aws_db_instance.analytics`\n  - Deletion protection is being turned off on analytics, so a single careless command or a bad plan can destroy this stateful resource.\n  - _Fix_: Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.\n- :orange_circle: **SEC002 S3 bucket without default encryption** (`high`) \u2014 `aws_s3_bucket.customer_exports`\n  - S3 bucket customer_exports is created without default server-side encryption at rest.\n  - _Fix_: Add a server_side_encryption_configuration block using aws:kms or AES256.\n- :orange_circle: **SEC004 Security group open to the internet** (`high`) \u2014 `aws_security_group.bastion`\n  - Security group bastion allows ingress from 0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin access.\n  - _Fix_: Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.\n- :orange_circle: **SEC012 Unencrypted EBS volume** (`high`) \u2014 `aws_ebs_volume.data`\n  - EBS volume data is created unencrypted.\n  - _Fix_: Set encrypted = true, or enable account-level EBS encryption by default.\n\n<details><summary>8 advisory finding(s)</summary>\n\n- :yellow_circle: **COST001 Very large instance class** (`medium`) \u2014 `aws_instance.jenkins`: jenkins is provisioned as m5.8xlarge, a very large instance class. Confirm the workload needs it; rightsizing is the single largest lever on EC2 spend.\n- :yellow_circle: **SEC010 KMS key without rotation** (`medium`) \u2014 `aws_kms_key.logs`: KMS key logs is created without automatic key rotation.\n- :large_blue_circle: **COST003 gp2 volume instead of gp3** (`low`) \u2014 `aws_ebs_volume.data`: Volume data uses gp2; gp3 is ~20% cheaper per GB at the same or better baseline performance.\n- :large_blue_circle: **COST004 Log group without retention** (`low`) \u2014 `aws_cloudwatch_log_group.app`: Log group app has no retention policy, so logs are retained and billed forever.\n- :large_blue_circle: **HYG001 Missing required tags** (`low`) \u2014 `aws_s3_bucket.customer_exports`: customer_exports is created without required tag(s): Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n- :large_blue_circle: **HYG001 Missing required tags** (`low`) \u2014 `aws_sqs_queue.jobs`: jobs is created without required tag(s): Environment, Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n- :large_blue_circle: **SEC013 Unrestricted security group egress** (`low`) \u2014 `aws_security_group.bastion`: Security group bastion allows unrestricted egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope egress to known destinations where practical.\n- :white_circle: **COST002 Additional NAT gateway** (`info`) \u2014 `aws_nat_gateway.az_b`: NAT gateway az_b adds a fixed hourly charge plus per-GB processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch traffic.\n\n</details>\n\n### Cost impact\n\n| Resource | Before | After | Delta |\n| --- | ---: | ---: | ---: |\n| `aws_instance.jenkins` | $0.00 | $1,121.28 | +$1,121.28 |\n| `aws_db_instance.orders` | $373.40 | $746.80 | +$373.40 |\n| `aws_ebs_volume.data` | $0.00 | $50.00 | +$50.00 |\n| `aws_nat_gateway.az_b` | $0.00 | $32.85 | +$32.85 |\n| `aws_lb.api` | $0.00 | $16.43 | +$16.43 |\n\n_Estimates use an embedded list-price catalog; they exclude data transfer, requests and any usage-based charges._\n\n---\n<sub>DriftGuard reviewed 12 change(s) against 24 policies. Headline: template. Every number above is computed deterministically from the plan.</sub>",
+  "text": "==============================================================================\n  DriftGuard  |  verdict: FAIL  |  posture: 2/100\n==============================================================================\n  Changes     +10  ~1  -0  !1\n  Findings    16 total, 8 blocking\n  Cost        +$1,593.95/mo (+$19,127.40/yr)\n\n  This plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).\n\n------------------------------------------------------------------------------\n  FINDINGS\n------------------------------------------------------------------------------\n  [BLOCK   ] DST001 critical aws_db_instance.orders\n             Stateful resource destroyed or replaced: aws_db_instance orders will be replaced\n             (destroy then recreate). Stateful services lose their data on delete; confirm a\n             backup exists and that the replacement is intentional.\n             fix: Take a final snapshot, or use create_before_destroy / deletion protection. If\n             the replacement is intended, get a second reviewer to sign off explicitly.\n  [BLOCK   ] SEC001 critical aws_s3_bucket.customer_exports\n             S3 bucket with public ACL: S3 bucket customer_exports is created with a public ACL\n             'public-read'. Anyone on the internet can enumerate or read this bucket.\n             fix: Remove the ACL and keep public access blocks enabled. Serve public assets\n             through CloudFront with an Origin Access Control.\n  [BLOCK   ] SEC007 critical aws_iam_policy.deploy\n             IAM policy with wildcard action: IAM policy on deploy grants 'Action: *' with\n             Allow. This is full administrative privilege.\n             fix: Replace '*' with the specific actions the workload calls. Use IAM Access\n             Analyzer to generate a least-privilege policy from observed activity.\n  [BLOCK   ] DST002 high     aws_s3_bucket.customer_exports\n             S3 force_destroy enabled: force_destroy is enabled on customer_exports: a future\n             destroy will delete the bucket contents without warning.\n             fix: Leave force_destroy = false outside of ephemeral test environments.\n  [BLOCK   ] REL001 high     aws_db_instance.analytics\n             Deletion protection disabled: Deletion protection is being turned off on analytics,\n             so a single careless command or a bad plan can destroy this stateful resource.\n             fix: Set deletion_protection = true. If this is an intentional teardown, do it in a\n             separate, reviewed change.\n  [BLOCK   ] SEC002 high     aws_s3_bucket.customer_exports\n             S3 bucket without default encryption: S3 bucket customer_exports is created without\n             default server-side encryption at rest.\n             fix: Add a server_side_encryption_configuration block using aws:kms or AES256.\n  [BLOCK   ] SEC004 high     aws_security_group.bastion\n             Security group open to the internet: Security group bastion allows ingress from\n             0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin\n             access.\n             fix: Restrict cidr_blocks to the load balancer's security group or a known CIDR\n             range. For admin ports, use SSM Session Manager instead of open ingress.\n  [BLOCK   ] SEC012 high     aws_ebs_volume.data\n             Unencrypted EBS volume: EBS volume data is created unencrypted.\n             fix: Set encrypted = true, or enable account-level EBS encryption by default.\n  [advisory] COST001 medium   aws_instance.jenkins\n             Very large instance class: jenkins is provisioned as m5.8xlarge, a very large\n             instance class. Confirm the workload needs it; rightsizing is the single largest\n             lever on EC2 spend.\n             fix: Check Compute Optimizer or RDS Performance Insights for actual utilisation\n             before provisioning; rightsizing typically saves 30-40%.\n  [advisory] SEC010 medium   aws_kms_key.logs\n             KMS key without rotation: KMS key logs is created without automatic key rotation.\n             fix: Set enable_key_rotation = true.\n  [advisory] COST003 low      aws_ebs_volume.data\n             gp2 volume instead of gp3: Volume data uses gp2; gp3 is ~20% cheaper per GB at the\n             same or better baseline performance.\n             fix: Set type = 'gp3'; the migration is online and reversible.\n  [advisory] COST004 low      aws_cloudwatch_log_group.app\n             Log group without retention: Log group app has no retention policy, so logs are\n             retained and billed forever.\n             fix: Set retention_in_days to a deliberate value (30 in prod, 7 in dev).\n  [advisory] HYG001 low      aws_s3_bucket.customer_exports\n             Missing required tags: customer_exports is created without required tag(s): Owner,\n             CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n             fix: Add the tags block, or rely on provider default_tags and exclude the resource\n             from this rule explicitly.\n  [advisory] HYG001 low      aws_sqs_queue.jobs\n             Missing required tags: jobs is created without required tag(s): Environment, Owner,\n             CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n             fix: Add the tags block, or rely on provider default_tags and exclude the resource\n             from this rule explicitly.\n  [advisory] SEC013 low      aws_security_group.bastion\n             Unrestricted security group egress: Security group bastion allows unrestricted\n             egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope\n             egress to known destinations where practical.\n             fix: Scope egress to the destination security groups or CIDRs the workload actually\n             calls; use VPC endpoints for AWS APIs.\n  [advisory] COST002 info     aws_nat_gateway.az_b\n             Additional NAT gateway: NAT gateway az_b adds a fixed hourly charge plus per-GB\n             processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch\n             traffic.\n             fix: Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid\n             per-GB NAT processing on image pulls.\n\n------------------------------------------------------------------------------\n  COST DRIVERS\n------------------------------------------------------------------------------\n    +$1,121.28/mo  aws_instance.jenkins\n                            m5.8xlarge on-demand @ $1.5360/hr\n      +$373.40/mo  aws_db_instance.orders\n                            db.r5.large on-demand @ $0.240/hr\n                            Multi-AZ standby doubles instance cost\n       +$50.00/mo  aws_ebs_volume.data\n                            500 GB gp2 @ $0.10/GB-month\n       +$32.85/mo  aws_nat_gateway.az_b\n                            $0.045/hr fixed + $0.045/GB processed\n       +$16.43/mo  aws_lb.api\n                            $0.0225/hr fixed + LCU charges\n==============================================================================\n  Markdown for a pull request: re-run with --format markdown",
+  "review_ms": 0.4
+ },
+ "plan-clean": {
+  "review": {
+   "verdict": "pass",
+   "headline": "This plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).",
+   "headline_source": "template",
+   "plan": {
+    "counts": {
+     "create": 4,
+     "update": 1,
+     "delete": 0,
+     "replace": 0
+    },
+    "total_changes": 5,
+    "destructive": 0,
+    "terraform_version": "1.9.8"
+   },
+   "policy": {
+    "verdict": "pass",
+    "posture_score": 100,
+    "rules_evaluated": 24,
+    "resources_evaluated": 5,
+    "total_findings": 0,
+    "blocking_findings": 0,
+    "by_severity": {
+     "critical": 0,
+     "high": 0,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    },
+    "by_category": {
+     "security": 0,
+     "cost": 0,
+     "reliability": 0,
+     "compliance": 0,
+     "hygiene": 0,
+     "destruction": 0
+    },
+    "suppressed": 0,
+    "suppressed_rules": [],
+    "rule_errors": 0,
+    "evaluated_at": "2026-12-09T08:41:04.394100+00:00"
+   },
+   "findings": [],
+   "cost": {
+    "before_monthly": 373.4,
+    "after_monthly": 381.4,
+    "delta": 8.0,
+    "annualized_delta": 96.0,
+    "priced_resources": 2,
+    "threshold": 300.0,
+    "exceeds_threshold": false
+   },
+   "cost_estimates": [
+    {
+     "address": "aws_s3_bucket.artifacts",
+     "resource_type": "aws_s3_bucket",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": [
+      "storage billed at $0.023/GB-month (size unknown from plan)"
+     ]
+    },
+    {
+     "address": "aws_security_group.app",
+     "resource_type": "aws_security_group",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": []
+    },
+    {
+     "address": "aws_db_instance.orders",
+     "resource_type": "aws_db_instance",
+     "before_monthly": 373.4,
+     "after_monthly": 373.4,
+     "delta": 0.0,
+     "drivers": [
+      "db.r5.large on-demand @ $0.240/hr",
+      "Multi-AZ standby doubles instance cost",
+      "200 GB gp3 storage @ $0.115/GB-month"
+     ]
+    },
+    {
+     "address": "aws_cloudwatch_log_group.app",
+     "resource_type": "aws_cloudwatch_log_group",
+     "before_monthly": 0.0,
+     "after_monthly": 0.0,
+     "delta": 0.0,
+     "drivers": [
+      "retention 30d @ $0.5/GB ingested"
+     ]
+    },
+    {
+     "address": "aws_ebs_volume.data",
+     "resource_type": "aws_ebs_volume",
+     "before_monthly": 0.0,
+     "after_monthly": 8.0,
+     "delta": 8.0,
+     "drivers": [
+      "100 GB gp3 @ $0.08/GB-month"
+     ]
+    }
+   ],
+   "drift": null,
+   "drift_items": []
+  },
+  "changes": [
+   {
+    "address": "aws_s3_bucket.artifacts",
+    "type": "aws_s3_bucket",
+    "name": "artifacts",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "acl",
+      "before": null,
+      "after": "private",
+      "sensitive": false
+     },
+     {
+      "name": "bucket",
+      "before": null,
+      "after": "acme-artifacts",
+      "sensitive": false
+     },
+     {
+      "name": "server_side_encryption_configuration",
+      "before": null,
+      "after": [
+       {
+        "rule": [
+         {
+          "apply_server_side_encryption_by_default": [
+           {
+            "sse_algorithm": "aws:kms"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_security_group.app",
+    "type": "aws_security_group",
+    "name": "app",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "egress",
+      "before": null,
+      "after": [
+       {
+        "from_port": 443,
+        "to_port": 443,
+        "protocol": "tcp",
+        "cidr_blocks": [
+         "10.42.0.0/16"
+        ]
+       }
+      ],
+      "sensitive": false
+     },
+     {
+      "name": "ingress",
+      "before": null,
+      "after": [
+       {
+        "from_port": 8080,
+        "to_port": 8080,
+        "protocol": "tcp",
+        "cidr_blocks": [
+         "10.42.0.0/16"
+        ]
+       }
+      ],
+      "sensitive": false
+     },
+     {
+      "name": "name",
+      "before": null,
+      "after": "app",
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "type": "aws_db_instance",
+    "name": "orders",
+    "provider": "aws",
+    "action": "update",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "backup_retention_period",
+      "before": 14,
+      "after": 30,
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_cloudwatch_log_group.app",
+    "type": "aws_cloudwatch_log_group",
+    "name": "app",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 0.0,
+    "attributes": [
+     {
+      "name": "name",
+      "before": null,
+      "after": "/app/prod",
+      "sensitive": false
+     },
+     {
+      "name": "retention_in_days",
+      "before": null,
+      "after": 30,
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     }
+    ]
+   },
+   {
+    "address": "aws_ebs_volume.data",
+    "type": "aws_ebs_volume",
+    "name": "data",
+    "provider": "aws",
+    "action": "create",
+    "module": null,
+    "monthly_delta": 8.0,
+    "attributes": [
+     {
+      "name": "availability_zone",
+      "before": null,
+      "after": "ap-south-1a",
+      "sensitive": false
+     },
+     {
+      "name": "encrypted",
+      "before": null,
+      "after": true,
+      "sensitive": false
+     },
+     {
+      "name": "size",
+      "before": null,
+      "after": 100,
+      "sensitive": false
+     },
+     {
+      "name": "tags",
+      "before": null,
+      "after": {
+       "Environment": "prod",
+       "Owner": "platform",
+       "CostCenter": "eng-101"
+      },
+      "sensitive": false
+     },
+     {
+      "name": "type",
+      "before": null,
+      "after": "gp3",
+      "sensitive": false
+     }
+    ]
+   }
+  ],
+  "cost_estimates": [
+   {
+    "address": "aws_s3_bucket.artifacts",
+    "resource_type": "aws_s3_bucket",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": [
+     "storage billed at $0.023/GB-month (size unknown from plan)"
+    ]
+   },
+   {
+    "address": "aws_security_group.app",
+    "resource_type": "aws_security_group",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": []
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "resource_type": "aws_db_instance",
+    "before_monthly": 373.4,
+    "after_monthly": 373.4,
+    "delta": 0.0,
+    "drivers": [
+     "db.r5.large on-demand @ $0.240/hr",
+     "Multi-AZ standby doubles instance cost",
+     "200 GB gp3 storage @ $0.115/GB-month"
+    ]
+   },
+   {
+    "address": "aws_cloudwatch_log_group.app",
+    "resource_type": "aws_cloudwatch_log_group",
+    "before_monthly": 0.0,
+    "after_monthly": 0.0,
+    "delta": 0.0,
+    "drivers": [
+     "retention 30d @ $0.5/GB ingested"
+    ]
+   },
+   {
+    "address": "aws_ebs_volume.data",
+    "resource_type": "aws_ebs_volume",
+    "before_monthly": 0.0,
+    "after_monthly": 8.0,
+    "delta": 8.0,
+    "drivers": [
+     "100 GB gp3 @ $0.08/GB-month"
+    ]
+   }
+  ],
+  "markdown": "## DriftGuard plan review ![pass](https://img.shields.io/badge/policy-passed-brightgreen)\n\nThis plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).\n\n| | |\n| --- | --- |\n| **Verdict** | `PASS` |\n| **Posture score** | 100/100 |\n| **Changes** | +4 ~1 -0 !0 |\n| **Findings** | 0 total, 0 blocking |\n| **Monthly cost delta** | $8.00 ($96.00/yr) |\n\n### Cost impact\n\n| Resource | Before | After | Delta |\n| --- | ---: | ---: | ---: |\n| `aws_ebs_volume.data` | $0.00 | $8.00 | +$8.00 |\n\n_Estimates use an embedded list-price catalog; they exclude data transfer, requests and any usage-based charges._\n\n---\n<sub>DriftGuard reviewed 5 change(s) against 24 policies. Headline: template. Every number above is computed deterministically from the plan.</sub>",
+  "text": "==============================================================================\n  DriftGuard  |  verdict: PASS  |  posture: 100/100\n==============================================================================\n  Changes     +4  ~1  -0  !0\n  Findings    0 total, 0 blocking\n  Cost        +$8.00/mo (+$96.00/yr)\n\n  This plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).\n\n------------------------------------------------------------------------------\n  COST DRIVERS\n------------------------------------------------------------------------------\n        +$8.00/mo  aws_ebs_volume.data\n                            100 GB gp3 @ $0.08/GB-month\n==============================================================================\n  Markdown for a pull request: re-run with --format markdown",
+  "review_ms": 0.1
+ },
+ "drift": {
+  "summary": {
+   "drifted": true,
+   "resources_in_scope": 4,
+   "drifted_resources": 4,
+   "total_differences": 7,
+   "highest_risk": "critical",
+   "by_risk": {
+    "critical": 2,
+    "high": 2,
+    "medium": 3,
+    "low": 0
+   },
+   "by_kind": {
+    "security": 2,
+    "capacity": 2,
+    "configuration": 2,
+    "metadata": 0,
+    "deleted": 0,
+    "destruction": 1
+   }
+  },
+  "items": [
+   {
+    "address": "aws_s3_bucket.customer_exports",
+    "resource_type": "aws_s3_bucket",
+    "attribute": "acl",
+    "declared": "private",
+    "live": "public-read",
+    "kind": "security",
+    "risk": "critical",
+    "explanation": "'acl' changed from private to public-read outside Terraform. Security-relevant drift should be investigated as a potential unauthorised change, not silently re-applied."
+   },
+   {
+    "address": "aws_security_group.bastion",
+    "resource_type": "aws_security_group",
+    "attribute": "ingress",
+    "declared": "[{'from_port': 22, 'cidr_blocks': ['10.42.0.0/16']}]",
+    "live": "[{'from_port': 22, 'cidr_blocks': ['0.0.0.0/0']}]",
+    "kind": "security",
+    "risk": "critical",
+    "explanation": "'ingress' now allows [{'from_port': 22, 'cidr_blocks': ['0.0.0.0/0']}] where the code allows [{'from_port': 22, 'cidr_blocks': ['10.42.0.0/16']}]. A rule opened to the internet outside Terraform is the classic signature of an unauthorised or emergency change \u2014 establish who made it before the next apply reverts it."
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "resource_type": "aws_db_instance",
+    "attribute": "deletion_protection",
+    "declared": "true",
+    "live": "false",
+    "kind": "configuration",
+    "risk": "high",
+    "explanation": "'deletion_protection' is true in code but false in the account. A destroy would succeed today. Re-apply to restore the protection, then find out who turned it off."
+   },
+   {
+    "address": "aws_s3_bucket.customer_exports",
+    "resource_type": "aws_s3_bucket",
+    "attribute": "force_destroy",
+    "declared": "false",
+    "live": "true",
+    "kind": "destruction",
+    "risk": "high",
+    "explanation": "'force_destroy' is false in code but true in the account. With force_destroy enabled, a destroy deletes every object in the bucket rather than failing on a non-empty bucket."
+   },
+   {
+    "address": "aws_cloudwatch_log_group.app",
+    "resource_type": "aws_cloudwatch_log_group",
+    "attribute": "retention_in_days",
+    "declared": "30",
+    "live": "7",
+    "kind": "configuration",
+    "risk": "medium",
+    "explanation": "'retention_in_days' changed from 30 to 7. The next apply will revert the live value to the declared one."
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "resource_type": "aws_db_instance",
+    "attribute": "allocated_storage",
+    "declared": "200",
+    "live": "400",
+    "kind": "capacity",
+    "risk": "medium",
+    "explanation": "'allocated_storage' changed from 200 to 400. Someone resized this outside Terraform, which usually means an emergency change that was never codified \u2014 decide whether to adopt the new value or revert it."
+   },
+   {
+    "address": "aws_db_instance.orders",
+    "resource_type": "aws_db_instance",
+    "attribute": "instance_class",
+    "declared": "db.r5.large",
+    "live": "db.r5.2xlarge",
+    "kind": "capacity",
+    "risk": "medium",
+    "explanation": "'instance_class' changed from db.r5.large to db.r5.2xlarge. Someone resized this outside Terraform, which usually means an emergency change that was never codified \u2014 decide whether to adopt the new value or revert it."
+   }
+  ],
+  "declared": {
+   "aws_s3_bucket.customer_exports": {
+    "acl": "private",
+    "force_destroy": false,
+    "tags": {
+     "Environment": "prod",
+     "Owner": "data"
+    }
+   },
+   "aws_security_group.bastion": {
+    "ingress": [
+     {
+      "from_port": 22,
+      "cidr_blocks": [
+       "10.42.0.0/16"
+      ]
+     }
+    ]
+   },
+   "aws_db_instance.orders": {
+    "instance_class": "db.r5.large",
+    "multi_az": true,
+    "deletion_protection": true,
+    "allocated_storage": 200
+   },
+   "aws_cloudwatch_log_group.app": {
+    "retention_in_days": 30
+   }
+  },
+  "live": {
+   "aws_s3_bucket.customer_exports": {
+    "acl": "public-read",
+    "force_destroy": true,
+    "tags": {
+     "Environment": "prod",
+     "Owner": "data"
+    }
+   },
+   "aws_security_group.bastion": {
+    "ingress": [
+     {
+      "from_port": 22,
+      "cidr_blocks": [
+       "0.0.0.0/0"
+      ]
+     }
+    ]
+   },
+   "aws_db_instance.orders": {
+    "instance_class": "db.r5.2xlarge",
+    "multi_az": true,
+    "deletion_protection": false,
+    "allocated_storage": 400
+   },
+   "aws_cloudwatch_log_group.app": {
+    "retention_in_days": 7
+   }
+  }
+ },
+ "rules": [
+  {
+   "id": "SEC001",
+   "title": "S3 bucket with public ACL",
+   "description": "S3 buckets must not be created with public-read or public-read-write ACLs.",
+   "severity": "critical",
+   "category": "security",
+   "resources": [
+    "aws_s3_bucket"
+   ],
+   "remediation": "Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.1.5"
+  },
+  {
+   "id": "SEC002",
+   "title": "S3 bucket without default encryption",
+   "description": "New S3 buckets must enable default server-side encryption.",
+   "severity": "high",
+   "category": "security",
+   "resources": [
+    "aws_s3_bucket"
+   ],
+   "remediation": "Add a server_side_encryption_configuration block using aws:kms or AES256.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.1.1"
+  },
+  {
+   "id": "SEC003",
+   "title": "S3 public access block disabled",
+   "description": "Account and bucket public access blocks must stay enabled.",
+   "severity": "critical",
+   "category": "security",
+   "resources": [
+    "aws_s3_bucket_public_access_block",
+    "aws_s3_bucket"
+   ],
+   "remediation": "Set all four block_public_* flags to true.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.1.4"
+  },
+  {
+   "id": "SEC004",
+   "title": "Security group open to the internet",
+   "description": "Ingress from 0.0.0.0/0 must be limited to intended public ports.",
+   "severity": "high",
+   "category": "security",
+   "resources": [
+    "aws_security_group",
+    "aws_security_group_rule"
+   ],
+   "remediation": "Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.",
+   "framework": "CIS AWS Foundations",
+   "control": "5.2"
+  },
+  {
+   "id": "SEC005",
+   "title": "Publicly accessible RDS instance",
+   "description": "Databases must not be reachable from the public internet.",
+   "severity": "critical",
+   "category": "security",
+   "resources": [
+    "aws_db_instance",
+    "aws_rds_cluster"
+   ],
+   "remediation": "Set publicly_accessible = false and reach the database over the VPC or a bastion/SSM tunnel.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.3.2"
+  },
+  {
+   "id": "SEC006",
+   "title": "Unencrypted RDS storage",
+   "description": "RDS storage must be encrypted at rest.",
+   "severity": "high",
+   "category": "security",
+   "resources": [
+    "aws_db_instance"
+   ],
+   "remediation": "Set storage_encrypted = true and kms_key_id to your CMK. Note that encryption cannot be toggled on an existing instance without a snapshot restore.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.3.1"
+  },
+  {
+   "id": "SEC007",
+   "title": "IAM policy with wildcard action",
+   "description": "Allow statements must not grant Action: *.",
+   "severity": "critical",
+   "category": "security",
+   "resources": [
+    "aws_iam_policy",
+    "aws_iam_role_policy",
+    "aws_iam_user_policy",
+    "aws_iam_group_policy",
+    "aws_iam_role"
+   ],
+   "remediation": "Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.",
+   "framework": "CIS AWS Foundations",
+   "control": "1.16"
+  },
+  {
+   "id": "SEC008",
+   "title": "Static IAM access key created",
+   "description": "Prefer roles, IRSA or OIDC federation over long-lived user keys.",
+   "severity": "high",
+   "category": "security",
+   "resources": [
+    "aws_iam_access_key"
+   ],
+   "remediation": "Use an IAM role with GitHub OIDC federation for CI, and IRSA for Kubernetes workloads, so no static credential is ever stored.",
+   "framework": "CIS AWS Foundations",
+   "control": "1.4"
+  },
+  {
+   "id": "SEC009",
+   "title": "CloudTrail logging disabled",
+   "description": "CloudTrail must remain enabled for the audit trail.",
+   "severity": "critical",
+   "category": "compliance",
+   "resources": [
+    "aws_cloudtrail"
+   ],
+   "remediation": "Set enable_logging = true. Disabling CloudTrail removes the ability to investigate who changed what.",
+   "framework": "CIS AWS Foundations",
+   "control": "3.1"
+  },
+  {
+   "id": "SEC010",
+   "title": "KMS key without rotation",
+   "description": "Customer-managed KMS keys should rotate automatically.",
+   "severity": "medium",
+   "category": "security",
+   "resources": [
+    "aws_kms_key"
+   ],
+   "remediation": "Set enable_key_rotation = true.",
+   "framework": "CIS AWS Foundations",
+   "control": "3.7"
+  },
+  {
+   "id": "SEC011",
+   "title": "ECR repository without image scanning",
+   "description": "ECR must scan images on push.",
+   "severity": "medium",
+   "category": "security",
+   "resources": [
+    "aws_ecr_repository"
+   ],
+   "remediation": "Add image_scanning_configuration { scan_on_push = true }.",
+   "framework": "AWS Well-Architected",
+   "control": "SEC05-BP01"
+  },
+  {
+   "id": "SEC012",
+   "title": "Unencrypted EBS volume",
+   "description": "EBS volumes must be encrypted at rest.",
+   "severity": "high",
+   "category": "security",
+   "resources": [
+    "aws_ebs_volume"
+   ],
+   "remediation": "Set encrypted = true, or enable account-level EBS encryption by default.",
+   "framework": "CIS AWS Foundations",
+   "control": "2.2.1"
+  },
+  {
+   "id": "SEC013",
+   "title": "Unrestricted security group egress",
+   "description": "Egress to 0.0.0.0/0 on all ports widens the exfiltration path.",
+   "severity": "low",
+   "category": "security",
+   "resources": [
+    "aws_security_group"
+   ],
+   "remediation": "Scope egress to the destination security groups or CIDRs the workload actually calls; use VPC endpoints for AWS APIs.",
+   "framework": "AWS Well-Architected",
+   "control": "SEC05-BP02"
+  },
+  {
+   "id": "REL001",
+   "title": "Deletion protection disabled",
+   "description": "Stateful resources should keep deletion protection enabled.",
+   "severity": "high",
+   "category": "reliability",
+   "resources": [
+    "aws_db_instance",
+    "aws_rds_cluster",
+    "aws_dynamodb_table",
+    "aws_redshift_cluster"
+   ],
+   "remediation": "Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.",
+   "framework": "AWS Well-Architected",
+   "control": "REL09-BP02"
+  },
+  {
+   "id": "REL002",
+   "title": "RDS without Multi-AZ",
+   "description": "Production databases should be Multi-AZ.",
+   "severity": "medium",
+   "category": "reliability",
+   "resources": [
+    "aws_db_instance"
+   ],
+   "remediation": "Set multi_az = true in production; keep single-AZ for dev/test only.",
+   "framework": "AWS Well-Architected",
+   "control": "REL10-BP01"
+  },
+  {
+   "id": "REL003",
+   "title": "Insufficient backup retention",
+   "description": "RDS backup retention must be at least 7 days.",
+   "severity": "high",
+   "category": "reliability",
+   "resources": [
+    "aws_db_instance",
+    "aws_rds_cluster"
+   ],
+   "remediation": "Set backup_retention_period to at least 7 (30 for production).",
+   "framework": "AWS Well-Architected",
+   "control": "REL13-BP01"
+  },
+  {
+   "id": "REL004",
+   "title": "Auto Scaling group in a single AZ",
+   "description": "ASGs should spread across at least two subnets.",
+   "severity": "medium",
+   "category": "reliability",
+   "resources": [
+    "aws_autoscaling_group"
+   ],
+   "remediation": "Pass at least two private subnet ids to vpc_zone_identifier.",
+   "framework": "AWS Well-Architected",
+   "control": "REL10-BP02"
+  },
+  {
+   "id": "DST001",
+   "title": "Stateful resource destroyed or replaced",
+   "description": "Plans that destroy databases, volumes or buckets need explicit review.",
+   "severity": "critical",
+   "category": "destruction",
+   "resources": [
+    "aws_db_instance",
+    "aws_rds_cluster",
+    "aws_dynamodb_table",
+    "aws_s3_bucket",
+    "aws_ebs_volume",
+    "aws_efs_file_system",
+    "aws_elasticache_cluster",
+    "aws_redshift_cluster",
+    "aws_secretsmanager_secret"
+   ],
+   "remediation": "Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.",
+   "framework": "AWS Well-Architected",
+   "control": "REL09-BP03"
+  },
+  {
+   "id": "DST002",
+   "title": "S3 force_destroy enabled",
+   "description": "force_destroy silently deletes bucket contents on destroy.",
+   "severity": "high",
+   "category": "destruction",
+   "resources": [
+    "aws_s3_bucket"
+   ],
+   "remediation": "Leave force_destroy = false outside of ephemeral test environments.",
+   "framework": "AWS Well-Architected",
+   "control": "REL09-BP03"
+  },
+  {
+   "id": "COST001",
+   "title": "Very large instance class",
+   "description": "Flags instance types that are commonly over-provisioned.",
+   "severity": "medium",
+   "category": "cost",
+   "resources": [
+    "aws_instance",
+    "aws_db_instance",
+    "aws_rds_cluster_instance"
+   ],
+   "remediation": "Check Compute Optimizer or RDS Performance Insights for actual utilisation before provisioning; rightsizing typically saves 30-40%.",
+   "framework": "FinOps",
+   "control": "Rightsizing"
+  },
+  {
+   "id": "COST002",
+   "title": "Additional NAT gateway",
+   "description": "NAT gateways have a fixed hourly cost plus data processing charges.",
+   "severity": "info",
+   "category": "cost",
+   "resources": [
+    "aws_nat_gateway"
+   ],
+   "remediation": "Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid per-GB NAT processing on image pulls.",
+   "framework": "FinOps",
+   "control": "Network egress"
+  },
+  {
+   "id": "COST003",
+   "title": "gp2 volume instead of gp3",
+   "description": "gp3 is cheaper per GB with independent IOPS provisioning.",
+   "severity": "low",
+   "category": "cost",
+   "resources": [
+    "aws_ebs_volume"
+   ],
+   "remediation": "Set type = 'gp3'; the migration is online and reversible.",
+   "framework": "FinOps",
+   "control": "Storage class"
+  },
+  {
+   "id": "COST004",
+   "title": "Log group without retention",
+   "description": "Unbounded log retention is a silent, growing line item.",
+   "severity": "low",
+   "category": "cost",
+   "resources": [
+    "aws_cloudwatch_log_group"
+   ],
+   "remediation": "Set retention_in_days to a deliberate value (30 in prod, 7 in dev).",
+   "framework": "FinOps",
+   "control": "Observability spend"
+  },
+  {
+   "id": "HYG001",
+   "title": "Missing required tags",
+   "description": "Resources must carry Environment, Owner and CostCenter tags.",
+   "severity": "low",
+   "category": "hygiene",
+   "resources": [
+    "*"
+   ],
+   "remediation": "Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.",
+   "framework": "FinOps",
+   "control": "Cost allocation"
+  }
+ ]
+}

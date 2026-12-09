@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars and adjust. terraform.tfvars is git-ignored.
+aws_region   = "ap-south-1"
+project      = "driftguard"
+environment  = "production"
+vpc_cidr     = "10.42.0.0/16"
+
+# ARN of an ACM certificate in the same region, validated for your hostname.
+certificate_arn = "arn:aws:acm:ap-south-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+
+container_image = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/driftguard:sha-abcdef0"
+desired_count   = 2
+cpu             = 512
+memory          = 1024
+
+# Optional: set to require an HMAC signature on the webhook endpoint.
+github_webhook_secret = ""
+
+# Optional: enables the LLM headline. Leave empty for a fully offline service.
+openai_api_key = ""
+
+cors_origins = "*"

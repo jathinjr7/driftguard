@@ -1,0 +1,363 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.customer_exports",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "customer_exports",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "bucket": "acme-customer-exports-prod",
+          "acl": "public-read",
+          "force_destroy": true,
+          "tags": {
+            "Environment": "prod"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true,
+          "bucket_domain_name": true
+        }
+      }
+    },
+    {
+      "address": "aws_security_group.bastion",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "bastion",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "name": "bastion",
+          "description": "bastion access",
+          "ingress": [
+            {
+              "from_port": 22,
+              "to_port": 22,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ],
+              "ipv6_cidr_blocks": []
+            },
+            {
+              "from_port": 443,
+              "to_port": 443,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "10.42.0.0/16"
+              ],
+              "ipv6_cidr_blocks": []
+            }
+          ],
+          "egress": [
+            {
+              "from_port": 0,
+              "to_port": 0,
+              "protocol": "-1",
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ]
+            }
+          ],
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "before": {
+          "identifier": "orders-prod",
+          "instance_class": "db.r5.large",
+          "allocated_storage": 200,
+          "storage_type": "gp2",
+          "multi_az": true,
+          "storage_encrypted": true,
+          "backup_retention_period": 14,
+          "deletion_protection": true,
+          "publicly_accessible": false,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "data",
+            "CostCenter": "eng-200"
+          }
+        },
+        "after": {
+          "identifier": "orders-prod",
+          "instance_class": "db.r5.xlarge",
+          "allocated_storage": 400,
+          "storage_type": "gp2",
+          "multi_az": true,
+          "storage_encrypted": true,
+          "backup_retention_period": 14,
+          "deletion_protection": true,
+          "publicly_accessible": false,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "data",
+            "CostCenter": "eng-200"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_iam_policy.deploy",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "deploy",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "name": "ci-deploy",
+          "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_instance.jenkins",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "jenkins",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "instance_type": "m5.8xlarge",
+          "ami": "ami-0abc123",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "private_ip": true
+        }
+      }
+    },
+    {
+      "address": "aws_cloudwatch_log_group.app",
+      "mode": "managed",
+      "type": "aws_cloudwatch_log_group",
+      "name": "app",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "name": "/app/prod",
+          "retention_in_days": 0,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_nat_gateway.az_b",
+      "mode": "managed",
+      "type": "aws_nat_gateway",
+      "name": "az_b",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "allocation_id": "eipalloc-123",
+          "subnet_id": "subnet-b",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        },
+        "after_unknown": {
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "aws_kms_key.logs",
+      "mode": "managed",
+      "type": "aws_kms_key",
+      "name": "logs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "description": "logs key",
+          "enable_key_rotation": false,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        },
+        "after_unknown": {
+          "arn": true,
+          "key_id": true
+        }
+      }
+    },
+    {
+      "address": "aws_ebs_volume.data",
+      "mode": "managed",
+      "type": "aws_ebs_volume",
+      "name": "data",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "size": 500,
+          "type": "gp2",
+          "encrypted": false,
+          "availability_zone": "ap-south-1a",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        },
+        "after_unknown": {
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "aws_db_instance.analytics",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "analytics",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "identifier": "analytics-prod",
+          "instance_class": "db.r5.xlarge",
+          "deletion_protection": true,
+          "storage_encrypted": true,
+          "backup_retention_period": 14,
+          "multi_az": true,
+          "allocated_storage": 500,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "data",
+            "CostCenter": "eng-200"
+          }
+        },
+        "after": {
+          "identifier": "analytics-prod",
+          "instance_class": "db.r5.xlarge",
+          "deletion_protection": false,
+          "storage_encrypted": true,
+          "backup_retention_period": 14,
+          "multi_az": true,
+          "allocated_storage": 500,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "data",
+            "CostCenter": "eng-200"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_lb.api",
+      "mode": "managed",
+      "type": "aws_lb",
+      "name": "api",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "name": "api-prod",
+          "internal": false,
+          "load_balancer_type": "application",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform",
+            "CostCenter": "eng-101"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "dns_name": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_sqs_queue.jobs",
+      "mode": "managed",
+      "type": "aws_sqs_queue",
+      "name": "jobs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": {},
+        "after": {
+          "name": "jobs-prod",
+          "delay_seconds": 0,
+          "message_retention_seconds": 345600
+        }
+      }
+    }
+  ]
+}

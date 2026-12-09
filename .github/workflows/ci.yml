@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check driftguard tests
+
+      - name: Ruff format
+        run: ruff format --check driftguard tests
+
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      - name: Mypy
+        run: mypy driftguard
+
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      - name: Pytest
+        run: pytest --cov=driftguard --cov-report=term-missing --cov-report=xml
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.python-version }}
+          path: coverage.xml
+
+  behaviour:
+    name: Behaviour check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: pip install -e .
+
+      - name: The risky fixture must fail
+        run: |
+          set +e
+          python -m driftguard.cli review fixtures/plan-risky.json --format markdown > risky.md
+          status=$?
+          set -e
+          test "$status" -eq 1
+          grep -q "Blocking findings" risky.md
+          echo "risky fixture correctly blocked"
+
+      - name: The clean fixture must pass
+        run: |
+          python -m driftguard.cli review fixtures/plan-clean.json --format markdown > clean.md
+          grep -q "PASS" clean.md
+          echo "clean fixture correctly passed"
+
+      - name: Drift is detected
+        run: |
+          set +e
+          python -m driftguard.cli drift fixtures/drift-sample.json > drift.txt
+          status=$?
+          set -e
+          test "$status" -eq 1
+          grep -q "CRITICAL" drift.txt
+
+      - name: API smoke test
+        run: |
+          python -c "
+          from fastapi.testclient import TestClient
+          from driftguard.app import app
+          client = TestClient(app)
+          assert client.get('/health').status_code == 200
+          body = client.post('/api/v1/review/fixture/plan-risky').json()
+          assert body['verdict'] == 'fail', body['verdict']
+          print('api ok:', body['verdict'])
+          "
+
+  docker:
+    name: Container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t driftguard:ci .
+
+      - name: The container starts and reports healthy
+        run: |
+          docker run -d --name driftguard-ci -p 8080:8080 driftguard:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then
+              echo "container healthy after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs driftguard-ci
+          exit 1
+
+  terraform:
+    name: Terraform validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Format check
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+
+      - name: Init
+        working-directory: infra/terraform
+        run: terraform init -backend=false
+
+      - name: Validate
+        working-directory: infra/terraform
+        run: terraform validate

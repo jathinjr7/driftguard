@@ -1,0 +1,66 @@
+{
+  "declared": {
+    "aws_s3_bucket.customer_exports": {
+      "acl": "private",
+      "force_destroy": false,
+      "tags": {
+        "Environment": "prod",
+        "Owner": "data"
+      }
+    },
+    "aws_security_group.bastion": {
+      "ingress": [
+        {
+          "from_port": 22,
+          "cidr_blocks": [
+            "10.42.0.0/16"
+          ]
+        }
+      ]
+    },
+    "aws_db_instance.orders": {
+      "instance_class": "db.r5.large",
+      "multi_az": true,
+      "deletion_protection": true,
+      "allocated_storage": 200
+    },
+    "aws_cloudwatch_log_group.app": {
+      "retention_in_days": 30
+    }
+  },
+  "live": {
+    "aws_s3_bucket.customer_exports": {
+      "acl": "public-read",
+      "force_destroy": true,
+      "tags": {
+        "Environment": "prod",
+        "Owner": "data"
+      }
+    },
+    "aws_security_group.bastion": {
+      "ingress": [
+        {
+          "from_port": 22,
+          "cidr_blocks": [
+            "0.0.0.0/0"
+          ]
+        }
+      ]
+    },
+    "aws_db_instance.orders": {
+      "instance_class": "db.r5.2xlarge",
+      "multi_az": true,
+      "deletion_protection": false,
+      "allocated_storage": 400
+    },
+    "aws_cloudwatch_log_group.app": {
+      "retention_in_days": 7
+    }
+  },
+  "resource_types": {
+    "aws_s3_bucket.customer_exports": "aws_s3_bucket",
+    "aws_security_group.bastion": "aws_security_group",
+    "aws_db_instance.orders": "aws_db_instance",
+    "aws_cloudwatch_log_group.app": "aws_cloudwatch_log_group"
+  }
+}

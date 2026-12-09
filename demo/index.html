@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DriftGuard — Terraform plan review</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --critical: #dc2626;
+    --high: #ea580c;
+    --medium: #d97706;
+    --low: #0284c7;
+    --info: #64748b;
+    --pass: #059669;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .06);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* ---------- header ---------- */
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #fff;
+    padding: 34px 0 30px;
+    border-bottom: 3px solid var(--accent);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .brand { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .mark { width: 46px; height: 46px; flex: none; }
+  h1 { font-size: 30px; margin: 0; letter-spacing: -.5px; font-weight: 700; }
+  .tagline { margin: 6px 0 0; color: #cbd5e1; font-size: 15px; max-width: 780px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .badge {
+    background: rgba(255, 255, 255, .12);
+    border: 1px solid rgba(255, 255, 255, .18);
+    color: #e2e8f0;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .badge b { color: #fff; font-weight: 600; }
+
+  /* ---------- tabs ---------- */
+  nav.tabs {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(248, 250, 252, .94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs-inner { display: flex; gap: 4px; overflow-x: auto; padding: 0 12px; }
+  .tab {
+    appearance: none; border: 0; background: transparent;
+    padding: 14px 16px; font: inherit; font-weight: 600; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+
+  main { padding: 28px 0 64px; }
+  .panel { display: none; }
+  .panel.active { display: block; animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 22px; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -.2px; }
+  .card h3 { font-size: 14px; margin: 20px 0 8px; color: var(--muted);
+             text-transform: uppercase; letter-spacing: .06em; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
+
+  /* ---------- verdict banner ---------- */
+  .verdict {
+    display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    border-radius: var(--radius); padding: 20px 22px; margin-bottom: 20px;
+    border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow);
+    border-left-width: 6px;
+  }
+  .verdict.fail { border-left-color: var(--critical); }
+  .verdict.pass { border-left-color: var(--pass); }
+  .verdict-label {
+    margin-top: 2px; flex: none;
+    font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    padding: 5px 10px; border-radius: 6px; color: #fff;
+  }
+  .verdict.fail .verdict-label { background: var(--critical); }
+  .verdict.pass .verdict-label { background: var(--pass); }
+  .verdict-title { font-size: 19px; font-weight: 700; margin: 0; }
+  .verdict-sub { color: var(--muted); font-size: 13.5px; margin: 2px 0 0; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .stat .k { font-size: 12px; text-transform: uppercase; letter-spacing: .07em;
+             color: var(--muted); font-weight: 600; }
+  .stat .v { font-size: 24px; font-weight: 700; margin-top: 4px; letter-spacing: -.5px; }
+  .stat .v.neg { color: var(--critical); }
+  .stat .v.pos { color: var(--pass); }
+
+  /* ---------- scenario switch ---------- */
+  .switch { display: inline-flex; background: #eef2f7; border-radius: 999px; padding: 4px; gap: 4px; }
+  .switch button {
+    border: 0; background: transparent; font: inherit; font-weight: 600; font-size: 13.5px;
+    padding: 7px 16px; border-radius: 999px; cursor: pointer; color: var(--muted);
+  }
+  .switch button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+
+  /* ---------- findings ---------- */
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .chip {
+    border: 1px solid var(--line); background: #fff; border-radius: 999px;
+    padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--muted);
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.fixed { table-layout: fixed; }
+  th {
+    text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--muted); font-weight: 700; padding: 8px 10px; border-bottom: 1px solid var(--line);
+  }
+  td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr { cursor: pointer; transition: background .12s ease; }
+  tbody tr:hover { background: #f8fafc; }
+  tbody tr.selected { background: var(--accent-soft); }
+  tbody tr:last-child td { border-bottom: 0; }
+
+  .sev { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11.5px;
+         font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #fff; }
+  .sev.critical { background: var(--critical); }
+  .sev.high { background: var(--high); }
+  .sev.medium { background: var(--medium); }
+  .sev.low { background: var(--low); }
+  .sev.info { background: var(--info); }
+
+  .rule-id { font-family: ui-monospace, monospace; font-weight: 600; font-size: 12.5px; }
+
+  /* ---------- detail drawer ---------- */
+  .detail { border-left: 3px solid var(--accent); background: var(--accent-soft);
+            border-radius: 0 10px 10px 0; padding: 16px 18px; margin-top: 16px; }
+  .detail h4 { margin: 0 0 6px; font-size: 14.5px; }
+  .detail p { margin: 6px 0; font-size: 13.5px; }
+  .detail .fix { color: #065f46; }
+  .detail .fix b { color: #064e3b; }
+
+  /* ---------- two column ---------- */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* ---------- plan changes ---------- */
+  .change {
+    display: flex; gap: 10px; align-items: baseline; padding: 7px 0;
+    border-bottom: 1px dashed var(--line); font-size: 13px;
+  }
+  .change:last-child { border-bottom: 0; }
+  .change .addr { font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; }
+  .action { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+            padding: 2px 7px; border-radius: 4px; flex: none; }
+  .action.create { background: #dcfce7; color: #166534; }
+  .action.update { background: #e0f2fe; color: #075985; }
+  .action.delete { background: #fee2e2; color: #991b1b; }
+  .action.replace { background: #ffedd5; color: #9a3412; }
+
+  /* ---------- cost bars ---------- */
+  .bar-row { display: grid; grid-template-columns: 210px 1fr 92px; align-items: center; gap: 12px;
+             padding: 7px 0; font-size: 13px; }
+  .bar-track { background: #eef2f7; border-radius: 999px; height: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg,#60a5fa,#2563eb); }
+  .bar-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  @media (max-width: 620px) {
+    .bar-row { grid-template-columns: 1fr; gap: 4px; }
+    .bar-val { text-align: left; }
+  }
+
+  /* ---------- drift ---------- */
+  .drift-item { border-left: 4px solid var(--line); padding: 2px 0 2px 14px; margin: 14px 0; }
+  .drift-item.critical { border-left-color: var(--critical); }
+  .drift-item.high { border-left-color: var(--high); }
+  .drift-item.medium { border-left-color: var(--medium); }
+  .drift-item.low { border-left-color: var(--low); }
+  .drift-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .diff { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--muted); }
+  .diff ins { text-decoration: none; color: #991b1b; background: #fee2e2; padding: 1px 4px; border-radius: 3px; }
+  .diff del { text-decoration: none; color: #166534; background: #dcfce7; padding: 1px 4px; border-radius: 3px; }
+
+  /* ---------- architecture ---------- */
+  pre.ascii {
+    background: #0f172a; color: #cbd5e1; padding: 18px; border-radius: 10px;
+    overflow-x: auto; font-size: 11.5px; line-height: 1.5; margin: 0;
+  }
+  .guarantee { display: grid; grid-template-columns: 220px 1fr; gap: 10px 16px; font-size: 13.5px; }
+  .guarantee dt { font-weight: 600; }
+  .guarantee dd { margin: 0; color: var(--muted); }
+  @media (max-width: 700px) { .guarantee { grid-template-columns: 1fr; } }
+
+  footer {
+    border-top: 1px solid var(--line); background: #fff; padding: 24px 0 34px;
+    color: var(--muted); font-size: 13px;
+  }
+  footer code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 12.5px; }
+
+  .empty { color: var(--muted); font-style: italic; padding: 14px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 104 104" role="img" aria-label="DriftGuard mark">
+        <path d="M52 6 L96 22 V58 c0 26-20 42-44 52 C28 100 8 84 8 58 V22 Z" fill="#2563eb"/>
+        <path d="M52 16 L86 28 V57 c0 20-15 33-34 41 C33 90 18 77 18 57 V28 Z" fill="#0f172a" opacity=".22"/>
+        <path d="M36 52 h32" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+        <path d="M58 41 l13 11 -13 11" fill="none" stroke="#fff" stroke-width="6"
+              stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="36" cy="52" r="5" fill="#fff"/>
+      </svg>
+      <div>
+        <h1>DriftGuard</h1>
+        <p class="tagline">Terraform plan review that a CI pipeline can block a merge on — security
+        policy, cost estimation and live-state drift, with a deterministic core.</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge"><b>24</b> policy rules</span>
+      <span class="badge"><b>264</b> tests · <b>92%</b> coverage</span>
+      <span class="badge"><b>0.5 ms</b> per review</span>
+      <span class="badge">works <b>fully offline</b></span>
+      <span class="badge">LLM writes <b>one paragraph</b>, never the verdict</span>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs">
+  <div class="tabs-inner wrap" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" aria-selected="true" aria-controls="review" id="tab-review">Plan review</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="cost" id="tab-cost">Cost impact</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="drift" id="tab-drift">Drift</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="rules" id="tab-rules">Ruleset</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="arch" id="tab-arch">Architecture</button>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ================= PLAN REVIEW ================= -->
+  <section class="panel active" id="review" role="tabpanel" aria-labelledby="tab-review">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px">
+        <div>
+          <h2>Review a plan</h2>
+          <p class="hint" style="margin:6px 0 0">Two real fixtures are bundled with the repository. The numbers
+          below come from the actual engine, not from a mock.</p>
+        </div>
+        <div class="switch" role="group" aria-label="Choose a fixture">
+          <button type="button" data-scenario="plan-risky" aria-pressed="true">Risky plan</button>
+          <button type="button" data-scenario="plan-clean" aria-pressed="false">Clean plan</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="verdict" id="verdict-banner">
+      <div>
+        <span class="verdict-label" id="verdict-label">FAIL</span>
+      </div>
+      <div style="flex:1;min-width:240px">
+        <p class="verdict-title" id="verdict-title"></p>
+        <p class="verdict-sub" id="verdict-sub"></p>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="card" style="margin-top:20px">
+      <h2>Findings</h2>
+      <p class="hint">Click a row for the remediation and the benchmark it maps to.</p>
+      <div class="chips" id="severity-chips"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:92px">Severity</th><th style="width:78px">Rule</th><th>Resource</th><th>Finding</th></tr>
+          </thead>
+          <tbody id="findings-body"></tbody>
+        </table>
+      </div>
+      <div id="finding-detail"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Plan contents</h2>
+        <p class="hint">What Terraform is about to do, action by action.</p>
+        <div id="changes-list"></div>
+      </div>
+      <div class="card">
+        <h2>How this becomes a merge gate</h2>
+        <p class="hint">The same verdict is available three ways, so the pipeline never has to
+        parse prose.</p>
+        <pre class="ascii" style="font-size:12px"><code>$ terraform show -json plan.out &gt; plan.json
+
+$ driftguard review plan.json --cost-threshold 300
+...
+$ echo $?
+1                       # 0 = pass, 1 = blocked, 2 = usage error
+
+$ curl -s -X POST localhost:8080/api/v1/review \
+    --data-binary @plan.json | jq .verdict
+"fail"</code></pre>
+        <p class="hint" style="margin:12px 0 0">Exit code 1 is what a GitHub Actions step gates on.
+        The markdown comment is a second output from the same review — not a different analysis.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= COST ================= -->
+  <section class="panel" id="cost" role="tabpanel" aria-labelledby="tab-cost">
+    <div class="card">
+      <h2>Cost impact</h2>
+      <p class="hint">A plan does not contain prices, so DriftGuard carries an embedded list of
+      on-demand prices and applies a regional multiplier. Planning-grade, not billing-grade: the
+      question is whether a change is roughly $20 or roughly $2,000 a month.</p>
+      <div class="stats" id="cost-stats"></div>
+    </div>
+
+    <div class="card">
+      <h2>Cost drivers</h2>
+      <p class="hint" id="cost-caption"></p>
+      <div id="cost-bars"></div>
+      <h3>Per-resource detail</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Resource</th><th>Before / mo</th><th>After / mo</th><th>Delta / mo</th></tr></thead>
+          <tbody id="cost-table"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>What the estimate deliberately ignores</h2>
+      <p class="hint">Naming the limits is part of the estimate.</p>
+      <dl class="guarantee">
+        <dt>Reserved capacity</dt><dd>Not modelled. A reserved instance makes the real delta smaller than shown.</dd>
+        <dt>Savings plans</dt><dd>Not modelled, for the same reason.</dd>
+        <dt>Data transfer</dt><dd>Excluded. Cross-AZ and egress charges can dominate a network-heavy change.</dd>
+        <dt>Tax and support</dt><dd>Excluded.</dd>
+        <dt>Region</dt><dd>Handled by a multiplier: <code>--region ap-south-1</code> prices the same plan at
+        a different rate than the <code>us-east-1</code> default.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ================= DRIFT ================= -->
+  <section class="panel" id="drift" role="tabpanel" aria-labelledby="tab-drift">
+    <div class="card">
+      <h2>Drift between code and reality</h2>
+      <p class="hint">Compares the attributes Terraform declares against live state. The most
+      interesting signal is usually a capacity change: someone resized a database by hand at 2 a.m.
+      and never codified it.</p>
+      <div class="stats" id="drift-stats"></div>
+    </div>
+
+    <div class="card">
+      <h2>Differences detected</h2>
+      <div id="drift-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Why risk classes matter</h2>
+      <p class="hint">A diff is not a finding until it is classified. These are the classes the
+      engine assigns by attribute name.</p>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Kind</th><th>Highest risk</th><th>Examples</th></tr></thead>
+          <tbody>
+            <tr><td><span class="sev critical">security</span></td><td>critical</td>
+                <td>ACLs, bucket policies, security group rules, public access</td></tr>
+            <tr><td><span class="sev high">deleted</span></td><td>critical</td>
+                <td>A resource missing from live state entirely</td></tr>
+            <tr><td><span class="sev medium">unmanaged</span></td><td>high</td>
+                <td>Something running that Terraform does not know about</td></tr>
+            <tr><td><span class="sev medium">capacity</span></td><td>medium</td>
+                <td>Instance class, allocated storage, autoscaling bounds</td></tr>
+            <tr><td><span class="sev medium">configuration</span></td><td>medium</td>
+                <td>Anything not otherwise classified</td></tr>
+            <tr><td><span class="sev low">metadata</span></td><td>low</td>
+                <td>Tags and descriptions</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RULES ================= -->
+  <section class="panel" id="rules" role="tabpanel" aria-labelledby="tab-rules">
+    <div class="card">
+      <h2>Policy ruleset</h2>
+      <p class="hint">Rules are plain Python objects with a stable id, a severity, a remediation
+      string, and the external benchmark they trace back to. Every rule has a positive and a
+      negative test.</p>
+      <div class="chips" id="category-chips"></div>
+      <div style="overflow-x:auto">
+        <table class="fixed">
+          <colgroup>
+            <col style="width:78px"><col style="width:92px"><col style="width:38%">
+            <col style="width:150px"><col>
+          </colgroup>
+          <thead><tr><th>ID</th><th>Severity</th><th>Rule</th>
+          <th>Framework</th><th>Resource types</th></tr></thead>
+          <tbody id="rules-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Severity is a contract</h2>
+      <p class="hint"><code>critical</code> and <code>high</code> block the merge by default.
+      <code>--fail-on medium</code> makes the gate stricter; <code>--fail-on critical</code> makes it
+      looser. The threshold is a single argument, not a rewrite of the ruleset.</p>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Severity</th><th>Blocks merge</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><span class="sev critical">critical</span></td><td>yes</td>
+                <td>Internet-exposed data or unbounded privilege. The merge must stop.</td></tr>
+            <tr><td><span class="sev high">high</span></td><td>yes</td>
+                <td>A control gap that is cheap to fix now and expensive later.</td></tr>
+            <tr><td><span class="sev medium">medium</span></td><td>no</td>
+                <td>Worth a comment; a reviewer decides.</td></tr>
+            <tr><td><span class="sev low">low</span></td><td>no</td>
+                <td>Hygiene and cost-efficiency nits.</td></tr>
+            <tr><td><span class="sev info">info</span></td><td>no</td>
+                <td>Context only — for example, a new NAT gateway.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ARCHITECTURE ================= -->
+  <section class="panel" id="arch" role="tabpanel" aria-labelledby="tab-arch">
+    <div class="card">
+      <h2>The design rule</h2>
+      <p class="verdict-title" style="font-size:20px;margin:10px 0 8px">
+        The model writes the first paragraph. The engine makes every decision.</p>
+      <p class="hint" style="font-size:14px">A review a human cannot verify is worse than no review,
+      because it looks authoritative. So the verdict, every finding, every count and every dollar
+      figure come from deterministic Python — and the model is asked for one paragraph, from facts
+      that are already final.</p>
+      <pre class="ascii"><code> terraform show -json plan.out
+        │
+        ▼
+┌───────────────────────────────────────────────────────────────┐
+│ plan.py          normalise, mask secrets, drop no-ops         │
+└──────────────────────────────┬────────────────────────────────┘
+                               │
+        ┌──────────────────────┼──────────────────────┐
+        ▼                      ▼                      ▼
+┌───────────────┐   ┌──────────────────┐   ┌──────────────────┐
+│ policy/engine │   │ pricing/catalog  │   │ drift.py         │
+│ 24 rules      │   │ embedded prices  │   │ declared vs live │
+│ posture score │   │ region multiplier│   │ risk classes     │
+└───────┬───────┘   └────────┬─────────┘   └────────┬─────────┘
+        └────────────────────┼──────────────────────┘
+                             ▼
+                  ┌─────────────────────┐
+                  │  verdict + cost     │
+                  └──────────┬──────────┘
+                             │
+              ┌──────────────┴──────────────┐
+              ▼                             ▼
+    ┌──────────────────┐          ┌───────────────────┐
+    │ llm.py           │          │ deterministic     │
+    │ one paragraph,   │─────────▶│ renderers         │
+    │ guarded          │ fallback │ text / markdown   │
+    └──────────────────┘          └───────────────────┘</code></pre>
+    </div>
+
+    <div class="card">
+      <h2>How the guardrails are enforced</h2>
+      <p class="hint">Each guarantee is a test, not a claim.</p>
+      <dl class="guarantee">
+        <dt>Never guess</dt>
+        <dd>The verdict is a pure function of the plan. Same input, same output, no network.
+        <code>test_review_is_deterministic</code></dd>
+        <dt>Never leak secrets</dt>
+        <dd>Secret-hinted attributes are masked before any rule, renderer or prompt sees them.
+        <code>test_sensitive_values_are_masked</code></dd>
+        <dt>Never invent resources</dt>
+        <dd>Model prose that names an address absent from the plan is rejected.
+        <code>test_invalid_output_is_rejected</code></dd>
+        <dt>Never flip the verdict</dt>
+        <dd>Prose that contradicts the computed verdict is rejected.
+        <code>test_llm_cannot_change_the_verdict</code></dd>
+        <dt>Never fail silently</dt>
+        <dd>A rule that raises is reported in <code>rule_errors</code>, never turned into a pass.
+        <code>test_rule_errors_are_surfaced_not_swallowed</code></dd>
+        <dt>Always degrade</dt>
+        <dd>No key, timeout or rejected output falls back to a template paragraph.
+        <code>test_exception_degrades_to_template</code></dd>
+      </dl>
+    </div>
+
+    <div class="card">
+      <h2>Deployment</h2>
+      <p class="hint">A stateless FastAPI service on ECS Fargate behind an ALB, autoscaled on CPU
+      between two and six tasks. The repository's own infrastructure is gated by the tool it
+      builds.</p>
+      <div class="grid2">
+        <div>
+          <h3>In the repository</h3>
+          <p class="hint" style="font-size:13.5px">
+          VPC with two public subnets · ALB with HTTPS and an HTTP redirect · ECS Fargate service
+          with a deployment circuit breaker · ECR with image scanning and a lifecycle policy ·
+          CloudWatch Logs with 30-day retention · Secrets Manager for optional credentials.
+          </p>
+        </div>
+        <div>
+          <h3>Deliberate absences</h3>
+          <p class="hint" style="font-size:13.5px">
+          No static access keys anywhere · no unencrypted storage · no public buckets ·
+          no unbounded log retention · no <code>force_destroy</code> on data buckets.
+          Each of these is also a rule in the DriftGuard ruleset.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p style="margin:0 0 8px">
+      <strong style="color:var(--ink)">Run it yourself:</strong>
+      <code>pip install -e ".[dev]"</code> then
+      <code>driftguard review fixtures/plan-risky.json</code>
+    </p>
+    <p style="margin:0">
+      Exit codes are part of the contract — <code>0</code> pass, <code>1</code> blocked,
+      <code>2</code> usage or parse error. Everything on this page is generated from the engine
+      in <code>demo/data.json</code>.
+    </p>
+  </div>
+</footer>
+
+<script id="demo-data" type="application/json">{"plan-risky":{"review":{"verdict":"fail","headline":"This plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).","headline_source":"template","plan":{"counts":{"create":10,"update":1,"delete":0,"replace":1},"total_changes":12,"destructive":1,"terraform_version":"1.9.8"},"policy":{"verdict":"fail","posture_score":2,"rules_evaluated":24,"resources_evaluated":12,"total_findings":16,"blocking_findings":8,"by_severity":{"critical":3,"high":5,"medium":2,"low":5,"info":1},"by_category":{"security":7,"cost":4,"reliability":1,"compliance":0,"hygiene":2,"destruction":2},"suppressed":0,"suppressed_rules":[],"rule_errors":0,"evaluated_at":"2026-12-09T08:41:04.392235+00:00"},"findings":[{"rule_id":"DST001","title":"Stateful resource destroyed or replaced","severity":"critical","category":"destruction","resource":"aws_db_instance.orders","resource_type":"aws_db_instance","message":"aws_db_instance orders will be replaced (destroy then recreate). Stateful services lose their data on delete; confirm a backup exists and that the replacement is intentional.","remediation":"Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.","framework":"AWS Well-Architected","control":"REL09-BP03","attribute":null,"details":{"replacement":true}},{"rule_id":"SEC001","title":"S3 bucket with public ACL","severity":"critical","category":"security","resource":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","message":"S3 bucket customer_exports is created with a public ACL 'public-read'. Anyone on the internet can enumerate or read this bucket.","remediation":"Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.","framework":"CIS AWS Foundations","control":"2.1.5","attribute":"acl","details":{"acl":"public-read"}},{"rule_id":"SEC007","title":"IAM policy with wildcard action","severity":"critical","category":"security","resource":"aws_iam_policy.deploy","resource_type":"aws_iam_policy","message":"IAM policy on deploy grants 'Action: *' with Allow. This is full administrative privilege.","remediation":"Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.","framework":"CIS AWS Foundations","control":"1.16","attribute":"policy","details":{"statement_action":"*"}},{"rule_id":"DST002","title":"S3 force_destroy enabled","severity":"high","category":"destruction","resource":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","message":"force_destroy is enabled on customer_exports: a future destroy will delete the bucket contents without warning.","remediation":"Leave force_destroy = false outside of ephemeral test environments.","framework":"AWS Well-Architected","control":"REL09-BP03","attribute":"force_destroy","details":{}},{"rule_id":"REL001","title":"Deletion protection disabled","severity":"high","category":"reliability","resource":"aws_db_instance.analytics","resource_type":"aws_db_instance","message":"Deletion protection is being turned off on analytics, so a single careless command or a bad plan can destroy this stateful resource.","remediation":"Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.","framework":"AWS Well-Architected","control":"REL09-BP02","attribute":"deletion_protection","details":{}},{"rule_id":"SEC002","title":"S3 bucket without default encryption","severity":"high","category":"security","resource":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","message":"S3 bucket customer_exports is created without default server-side encryption at rest.","remediation":"Add a server_side_encryption_configuration block using aws:kms or AES256.","framework":"CIS AWS Foundations","control":"2.1.1","attribute":"server_side_encryption_configuration","details":{}},{"rule_id":"SEC004","title":"Security group open to the internet","severity":"high","category":"security","resource":"aws_security_group.bastion","resource_type":"aws_security_group","message":"Security group bastion allows ingress from 0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin access.","remediation":"Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.","framework":"CIS AWS Foundations","control":"5.2","attribute":"ingress","details":{"from_port":22,"to_port":22,"sensitive_port":true}},{"rule_id":"SEC012","title":"Unencrypted EBS volume","severity":"high","category":"security","resource":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","message":"EBS volume data is created unencrypted.","remediation":"Set encrypted = true, or enable account-level EBS encryption by default.","framework":"CIS AWS Foundations","control":"2.2.1","attribute":"encrypted","details":{}},{"rule_id":"COST001","title":"Very large instance class","severity":"medium","category":"cost","resource":"aws_instance.jenkins","resource_type":"aws_instance","message":"jenkins is provisioned as m5.8xlarge, a very large instance class. Confirm the workload needs it; rightsizing is the single largest lever on EC2 spend.","remediation":"Check Compute Optimizer or RDS Performance Insights for actual utilisation before provisioning; rightsizing typically saves 30-40%.","framework":"FinOps","control":"Rightsizing","attribute":"instance_type","details":{"instance_type":"m5.8xlarge"}},{"rule_id":"SEC010","title":"KMS key without rotation","severity":"medium","category":"security","resource":"aws_kms_key.logs","resource_type":"aws_kms_key","message":"KMS key logs is created without automatic key rotation.","remediation":"Set enable_key_rotation = true.","framework":"CIS AWS Foundations","control":"3.7","attribute":"enable_key_rotation","details":{}},{"rule_id":"COST003","title":"gp2 volume instead of gp3","severity":"low","category":"cost","resource":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","message":"Volume data uses gp2; gp3 is ~20% cheaper per GB at the same or better baseline performance.","remediation":"Set type = 'gp3'; the migration is online and reversible.","framework":"FinOps","control":"Storage class","attribute":"type","details":{}},{"rule_id":"COST004","title":"Log group without retention","severity":"low","category":"cost","resource":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","message":"Log group app has no retention policy, so logs are retained and billed forever.","remediation":"Set retention_in_days to a deliberate value (30 in prod, 7 in dev).","framework":"FinOps","control":"Observability spend","attribute":"retention_in_days","details":{}},{"rule_id":"HYG001","title":"Missing required tags","severity":"low","category":"hygiene","resource":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","message":"customer_exports is created without required tag(s): Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.","remediation":"Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.","framework":"FinOps","control":"Cost allocation","attribute":"tags","details":{"missing":["Owner","CostCenter"]}},{"rule_id":"HYG001","title":"Missing required tags","severity":"low","category":"hygiene","resource":"aws_sqs_queue.jobs","resource_type":"aws_sqs_queue","message":"jobs is created without required tag(s): Environment, Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.","remediation":"Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.","framework":"FinOps","control":"Cost allocation","attribute":"tags","details":{"missing":["Environment","Owner","CostCenter"]}},{"rule_id":"SEC013","title":"Unrestricted security group egress","severity":"low","category":"security","resource":"aws_security_group.bastion","resource_type":"aws_security_group","message":"Security group bastion allows unrestricted egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope egress to known destinations where practical.","remediation":"Scope egress to the destination security groups or CIDRs the workload actually calls; use VPC endpoints for AWS APIs.","framework":"AWS Well-Architected","control":"SEC05-BP02","attribute":"egress","details":{}},{"rule_id":"COST002","title":"Additional NAT gateway","severity":"info","category":"cost","resource":"aws_nat_gateway.az_b","resource_type":"aws_nat_gateway","message":"NAT gateway az_b adds a fixed hourly charge plus per-GB processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch traffic.","remediation":"Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid per-GB NAT processing on image pulls.","framework":"FinOps","control":"Network egress","attribute":null,"details":{}}],"cost":{"before_monthly":1131.7,"after_monthly":2725.65,"delta":1593.95,"annualized_delta":19127.4,"priced_resources":6,"threshold":300.0,"exceeds_threshold":true},"cost_estimates":[{"address":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["storage billed at $0.023/GB-month (size unknown from plan)"]},{"address":"aws_security_group.bastion","resource_type":"aws_security_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","before_monthly":373.4,"after_monthly":746.8,"delta":373.4,"drivers":["db.r5.large on-demand @ $0.240/hr","Multi-AZ standby doubles instance cost","200 GB gp2 storage @ $0.115/GB-month"]},{"address":"aws_iam_policy.deploy","resource_type":"aws_iam_policy","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_instance.jenkins","resource_type":"aws_instance","before_monthly":0.0,"after_monthly":1121.28,"delta":1121.28,"drivers":["m5.8xlarge on-demand @ $1.5360/hr"]},{"address":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["unbounded retention \u2014 cost grows without limit"]},{"address":"aws_nat_gateway.az_b","resource_type":"aws_nat_gateway","before_monthly":0.0,"after_monthly":32.85,"delta":32.85,"drivers":["$0.045/hr fixed + $0.045/GB processed"]},{"address":"aws_kms_key.logs","resource_type":"aws_kms_key","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","before_monthly":0.0,"after_monthly":50.0,"delta":50.0,"drivers":["500 GB gp2 @ $0.10/GB-month"]},{"address":"aws_db_instance.analytics","resource_type":"aws_db_instance","before_monthly":758.3,"after_monthly":758.3,"delta":0.0,"drivers":["db.r5.xlarge on-demand @ $0.480/hr","Multi-AZ standby doubles instance cost","500 GB gp2 storage @ $0.115/GB-month"]},{"address":"aws_lb.api","resource_type":"aws_lb","before_monthly":0.0,"after_monthly":16.43,"delta":16.43,"drivers":["$0.0225/hr fixed + LCU charges"]},{"address":"aws_sqs_queue.jobs","resource_type":"aws_sqs_queue","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]}],"drift":null,"drift_items":[]},"changes":[{"address":"aws_s3_bucket.customer_exports","type":"aws_s3_bucket","name":"customer_exports","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"acl","before":null,"after":"public-read","sensitive":false},{"name":"bucket","before":null,"after":"acme-customer-exports-prod","sensitive":false},{"name":"bucket_domain_name","before":null,"after":"<computed>","sensitive":false},{"name":"force_destroy","before":null,"after":true,"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod"},"sensitive":false}]},{"address":"aws_security_group.bastion","type":"aws_security_group","name":"bastion","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"description","before":null,"after":"bastion access","sensitive":false},{"name":"egress","before":null,"after":[{"from_port":0,"to_port":0,"protocol":"-1","cidr_blocks":["0.0.0.0/0"]}],"sensitive":false},{"name":"ingress","before":null,"after":[{"from_port":22,"to_port":22,"protocol":"tcp","cidr_blocks":["0.0.0.0/0"],"ipv6_cidr_blocks":[]},{"from_port":443,"to_port":443,"protocol":"tcp","cidr_blocks":["10.42.0.0/16"],"ipv6_cidr_blocks":[]}],"sensitive":false},{"name":"name","before":null,"after":"bastion","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_db_instance.orders","type":"aws_db_instance","name":"orders","provider":"aws","action":"replace","module":null,"monthly_delta":373.4,"attributes":[{"name":"allocated_storage","before":200,"after":400,"sensitive":false},{"name":"instance_class","before":"db.r5.large","after":"db.r5.xlarge","sensitive":false}]},{"address":"aws_iam_policy.deploy","type":"aws_iam_policy","name":"deploy","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"name","before":null,"after":"ci-deploy","sensitive":false},{"name":"policy","before":null,"after":"{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_instance.jenkins","type":"aws_instance","name":"jenkins","provider":"aws","action":"create","module":null,"monthly_delta":1121.28,"attributes":[{"name":"ami","before":null,"after":"ami-0abc123","sensitive":false},{"name":"instance_type","before":null,"after":"m5.8xlarge","sensitive":false},{"name":"private_ip","before":null,"after":"<computed>","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_cloudwatch_log_group.app","type":"aws_cloudwatch_log_group","name":"app","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"name","before":null,"after":"/app/prod","sensitive":false},{"name":"retention_in_days","before":null,"after":0,"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_nat_gateway.az_b","type":"aws_nat_gateway","name":"az_b","provider":"aws","action":"create","module":null,"monthly_delta":32.85,"attributes":[{"name":"allocation_id","before":null,"after":"eipalloc-123","sensitive":false},{"name":"subnet_id","before":null,"after":"subnet-b","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_kms_key.logs","type":"aws_kms_key","name":"logs","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"description","before":null,"after":"logs key","sensitive":false},{"name":"enable_key_rotation","before":null,"after":false,"sensitive":false},{"name":"key_id","before":null,"after":"<computed>","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_ebs_volume.data","type":"aws_ebs_volume","name":"data","provider":"aws","action":"create","module":null,"monthly_delta":50.0,"attributes":[{"name":"availability_zone","before":null,"after":"ap-south-1a","sensitive":false},{"name":"encrypted","before":null,"after":false,"sensitive":false},{"name":"size","before":null,"after":500,"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false},{"name":"type","before":null,"after":"gp2","sensitive":false}]},{"address":"aws_db_instance.analytics","type":"aws_db_instance","name":"analytics","provider":"aws","action":"update","module":null,"monthly_delta":0.0,"attributes":[{"name":"deletion_protection","before":true,"after":false,"sensitive":false}]},{"address":"aws_lb.api","type":"aws_lb","name":"api","provider":"aws","action":"create","module":null,"monthly_delta":16.43,"attributes":[{"name":"dns_name","before":null,"after":"<computed>","sensitive":false},{"name":"internal","before":null,"after":false,"sensitive":false},{"name":"load_balancer_type","before":null,"after":"application","sensitive":false},{"name":"name","before":null,"after":"api-prod","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_sqs_queue.jobs","type":"aws_sqs_queue","name":"jobs","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"delay_seconds","before":null,"after":0,"sensitive":false},{"name":"message_retention_seconds","before":null,"after":345600,"sensitive":false},{"name":"name","before":null,"after":"jobs-prod","sensitive":false}]}],"cost_estimates":[{"address":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["storage billed at $0.023/GB-month (size unknown from plan)"]},{"address":"aws_security_group.bastion","resource_type":"aws_security_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","before_monthly":373.4,"after_monthly":746.8,"delta":373.4,"drivers":["db.r5.large on-demand @ $0.240/hr","Multi-AZ standby doubles instance cost","200 GB gp2 storage @ $0.115/GB-month"]},{"address":"aws_iam_policy.deploy","resource_type":"aws_iam_policy","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_instance.jenkins","resource_type":"aws_instance","before_monthly":0.0,"after_monthly":1121.28,"delta":1121.28,"drivers":["m5.8xlarge on-demand @ $1.5360/hr"]},{"address":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["unbounded retention \u2014 cost grows without limit"]},{"address":"aws_nat_gateway.az_b","resource_type":"aws_nat_gateway","before_monthly":0.0,"after_monthly":32.85,"delta":32.85,"drivers":["$0.045/hr fixed + $0.045/GB processed"]},{"address":"aws_kms_key.logs","resource_type":"aws_kms_key","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","before_monthly":0.0,"after_monthly":50.0,"delta":50.0,"drivers":["500 GB gp2 @ $0.10/GB-month"]},{"address":"aws_db_instance.analytics","resource_type":"aws_db_instance","before_monthly":758.3,"after_monthly":758.3,"delta":0.0,"drivers":["db.r5.xlarge on-demand @ $0.480/hr","Multi-AZ standby doubles instance cost","500 GB gp2 storage @ $0.115/GB-month"]},{"address":"aws_lb.api","resource_type":"aws_lb","before_monthly":0.0,"after_monthly":16.43,"delta":16.43,"drivers":["$0.0225/hr fixed + LCU charges"]},{"address":"aws_sqs_queue.jobs","resource_type":"aws_sqs_queue","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]}],"markdown":"## DriftGuard plan review ![blocked](https://img.shields.io/badge/policy-blocked-critical)\n\nThis plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).\n\n| | |\n| --- | --- |\n| **Verdict** | `FAIL` |\n| **Posture score** | 2/100 |\n| **Changes** | +10 ~1 -0 !1 |\n| **Findings** | 16 total, 8 blocking |\n| **Monthly cost delta** | $1,593.95 ($19,127.40/yr) |\n\n### Blocking findings\n\n- :red_circle: **DST001 Stateful resource destroyed or replaced** (`critical`) \u2014 `aws_db_instance.orders`\n  - aws_db_instance orders will be replaced (destroy then recreate). Stateful services lose their data on delete; confirm a backup exists and that the replacement is intentional.\n  - _Fix_: Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.\n- :red_circle: **SEC001 S3 bucket with public ACL** (`critical`) \u2014 `aws_s3_bucket.customer_exports`\n  - S3 bucket customer_exports is created with a public ACL 'public-read'. Anyone on the internet can enumerate or read this bucket.\n  - _Fix_: Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.\n- :red_circle: **SEC007 IAM policy with wildcard action** (`critical`) \u2014 `aws_iam_policy.deploy`\n  - IAM policy on deploy grants 'Action: *' with Allow. This is full administrative privilege.\n  - _Fix_: Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.\n- :orange_circle: **DST002 S3 force_destroy enabled** (`high`) \u2014 `aws_s3_bucket.customer_exports`\n  - force_destroy is enabled on customer_exports: a future destroy will delete the bucket contents without warning.\n  - _Fix_: Leave force_destroy = false outside of ephemeral test environments.\n- :orange_circle: **REL001 Deletion protection disabled** (`high`) \u2014 `aws_db_instance.analytics`\n  - Deletion protection is being turned off on analytics, so a single careless command or a bad plan can destroy this stateful resource.\n  - _Fix_: Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.\n- :orange_circle: **SEC002 S3 bucket without default encryption** (`high`) \u2014 `aws_s3_bucket.customer_exports`\n  - S3 bucket customer_exports is created without default server-side encryption at rest.\n  - _Fix_: Add a server_side_encryption_configuration block using aws:kms or AES256.\n- :orange_circle: **SEC004 Security group open to the internet** (`high`) \u2014 `aws_security_group.bastion`\n  - Security group bastion allows ingress from 0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin access.\n  - _Fix_: Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.\n- :orange_circle: **SEC012 Unencrypted EBS volume** (`high`) \u2014 `aws_ebs_volume.data`\n  - EBS volume data is created unencrypted.\n  - _Fix_: Set encrypted = true, or enable account-level EBS encryption by default.\n\n<details><summary>8 advisory finding(s)<\/summary>\n\n- :yellow_circle: **COST001 Very large instance class** (`medium`) \u2014 `aws_instance.jenkins`: jenkins is provisioned as m5.8xlarge, a very large instance class. Confirm the workload needs it; rightsizing is the single largest lever on EC2 spend.\n- :yellow_circle: **SEC010 KMS key without rotation** (`medium`) \u2014 `aws_kms_key.logs`: KMS key logs is created without automatic key rotation.\n- :large_blue_circle: **COST003 gp2 volume instead of gp3** (`low`) \u2014 `aws_ebs_volume.data`: Volume data uses gp2; gp3 is ~20% cheaper per GB at the same or better baseline performance.\n- :large_blue_circle: **COST004 Log group without retention** (`low`) \u2014 `aws_cloudwatch_log_group.app`: Log group app has no retention policy, so logs are retained and billed forever.\n- :large_blue_circle: **HYG001 Missing required tags** (`low`) \u2014 `aws_s3_bucket.customer_exports`: customer_exports is created without required tag(s): Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n- :large_blue_circle: **HYG001 Missing required tags** (`low`) \u2014 `aws_sqs_queue.jobs`: jobs is created without required tag(s): Environment, Owner, CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n- :large_blue_circle: **SEC013 Unrestricted security group egress** (`low`) \u2014 `aws_security_group.bastion`: Security group bastion allows unrestricted egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope egress to known destinations where practical.\n- :white_circle: **COST002 Additional NAT gateway** (`info`) \u2014 `aws_nat_gateway.az_b`: NAT gateway az_b adds a fixed hourly charge plus per-GB processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch traffic.\n\n<\/details>\n\n### Cost impact\n\n| Resource | Before | After | Delta |\n| --- | ---: | ---: | ---: |\n| `aws_instance.jenkins` | $0.00 | $1,121.28 | +$1,121.28 |\n| `aws_db_instance.orders` | $373.40 | $746.80 | +$373.40 |\n| `aws_ebs_volume.data` | $0.00 | $50.00 | +$50.00 |\n| `aws_nat_gateway.az_b` | $0.00 | $32.85 | +$32.85 |\n| `aws_lb.api` | $0.00 | $16.43 | +$16.43 |\n\n_Estimates use an embedded list-price catalog; they exclude data transfer, requests and any usage-based charges._\n\n---\n<sub>DriftGuard reviewed 12 change(s) against 24 policies. Headline: template. Every number above is computed deterministically from the plan.<\/sub>","text":"==============================================================================\n  DriftGuard  |  verdict: FAIL  |  posture: 2/100\n==============================================================================\n  Changes     +10  ~1  -0  !1\n  Findings    16 total, 8 blocking\n  Cost        +$1,593.95/mo (+$19,127.40/yr)\n\n  This plan is blocked: 8 of 16 finding(s) are at or above the merge threshold, across 12 resource change(s). The highest-risk item is DST001 on aws_db_instance.orders: aws_db_instance orders will be replaced (destroy then recreate). 1 destructive operation(s) are included, so review the replace/delete entries before approving. The estimated monthly cost increase is $1,593.95 ($19,127 annualised).\n\n------------------------------------------------------------------------------\n  FINDINGS\n------------------------------------------------------------------------------\n  [BLOCK   ] DST001 critical aws_db_instance.orders\n             Stateful resource destroyed or replaced: aws_db_instance orders will be replaced\n             (destroy then recreate). Stateful services lose their data on delete; confirm a\n             backup exists and that the replacement is intentional.\n             fix: Take a final snapshot, or use create_before_destroy / deletion protection. If\n             the replacement is intended, get a second reviewer to sign off explicitly.\n  [BLOCK   ] SEC001 critical aws_s3_bucket.customer_exports\n             S3 bucket with public ACL: S3 bucket customer_exports is created with a public ACL\n             'public-read'. Anyone on the internet can enumerate or read this bucket.\n             fix: Remove the ACL and keep public access blocks enabled. Serve public assets\n             through CloudFront with an Origin Access Control.\n  [BLOCK   ] SEC007 critical aws_iam_policy.deploy\n             IAM policy with wildcard action: IAM policy on deploy grants 'Action: *' with\n             Allow. This is full administrative privilege.\n             fix: Replace '*' with the specific actions the workload calls. Use IAM Access\n             Analyzer to generate a least-privilege policy from observed activity.\n  [BLOCK   ] DST002 high     aws_s3_bucket.customer_exports\n             S3 force_destroy enabled: force_destroy is enabled on customer_exports: a future\n             destroy will delete the bucket contents without warning.\n             fix: Leave force_destroy = false outside of ephemeral test environments.\n  [BLOCK   ] REL001 high     aws_db_instance.analytics\n             Deletion protection disabled: Deletion protection is being turned off on analytics,\n             so a single careless command or a bad plan can destroy this stateful resource.\n             fix: Set deletion_protection = true. If this is an intentional teardown, do it in a\n             separate, reviewed change.\n  [BLOCK   ] SEC002 high     aws_s3_bucket.customer_exports\n             S3 bucket without default encryption: S3 bucket customer_exports is created without\n             default server-side encryption at rest.\n             fix: Add a server_side_encryption_configuration block using aws:kms or AES256.\n  [BLOCK   ] SEC004 high     aws_security_group.bastion\n             Security group open to the internet: Security group bastion allows ingress from\n             0.0.0.0/0 on port(s) 22-22 \u2014 this includes SSH/RDP and is internet-exposed admin\n             access.\n             fix: Restrict cidr_blocks to the load balancer's security group or a known CIDR\n             range. For admin ports, use SSM Session Manager instead of open ingress.\n  [BLOCK   ] SEC012 high     aws_ebs_volume.data\n             Unencrypted EBS volume: EBS volume data is created unencrypted.\n             fix: Set encrypted = true, or enable account-level EBS encryption by default.\n  [advisory] COST001 medium   aws_instance.jenkins\n             Very large instance class: jenkins is provisioned as m5.8xlarge, a very large\n             instance class. Confirm the workload needs it; rightsizing is the single largest\n             lever on EC2 spend.\n             fix: Check Compute Optimizer or RDS Performance Insights for actual utilisation\n             before provisioning; rightsizing typically saves 30-40%.\n  [advisory] SEC010 medium   aws_kms_key.logs\n             KMS key without rotation: KMS key logs is created without automatic key rotation.\n             fix: Set enable_key_rotation = true.\n  [advisory] COST003 low      aws_ebs_volume.data\n             gp2 volume instead of gp3: Volume data uses gp2; gp3 is ~20% cheaper per GB at the\n             same or better baseline performance.\n             fix: Set type = 'gp3'; the migration is online and reversible.\n  [advisory] COST004 low      aws_cloudwatch_log_group.app\n             Log group without retention: Log group app has no retention policy, so logs are\n             retained and billed forever.\n             fix: Set retention_in_days to a deliberate value (30 in prod, 7 in dev).\n  [advisory] HYG001 low      aws_s3_bucket.customer_exports\n             Missing required tags: customer_exports is created without required tag(s): Owner,\n             CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n             fix: Add the tags block, or rely on provider default_tags and exclude the resource\n             from this rule explicitly.\n  [advisory] HYG001 low      aws_sqs_queue.jobs\n             Missing required tags: jobs is created without required tag(s): Environment, Owner,\n             CostCenter. Untagged resources cannot be cost-attributed or reliably owned.\n             fix: Add the tags block, or rely on provider default_tags and exclude the resource\n             from this rule explicitly.\n  [advisory] SEC013 low      aws_security_group.bastion\n             Unrestricted security group egress: Security group bastion allows unrestricted\n             egress to 0.0.0.0/0. This is common but enables data exfiltration paths; scope\n             egress to known destinations where practical.\n             fix: Scope egress to the destination security groups or CIDRs the workload actually\n             calls; use VPC endpoints for AWS APIs.\n  [advisory] COST002 info     aws_nat_gateway.az_b\n             Additional NAT gateway: NAT gateway az_b adds a fixed hourly charge plus per-GB\n             processing. Consider a single shared NAT or VPC endpoints for ECR/S3/CloudWatch\n             traffic.\n             fix: Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid\n             per-GB NAT processing on image pulls.\n\n------------------------------------------------------------------------------\n  COST DRIVERS\n------------------------------------------------------------------------------\n    +$1,121.28/mo  aws_instance.jenkins\n                            m5.8xlarge on-demand @ $1.5360/hr\n      +$373.40/mo  aws_db_instance.orders\n                            db.r5.large on-demand @ $0.240/hr\n                            Multi-AZ standby doubles instance cost\n       +$50.00/mo  aws_ebs_volume.data\n                            500 GB gp2 @ $0.10/GB-month\n       +$32.85/mo  aws_nat_gateway.az_b\n                            $0.045/hr fixed + $0.045/GB processed\n       +$16.43/mo  aws_lb.api\n                            $0.0225/hr fixed + LCU charges\n==============================================================================\n  Markdown for a pull request: re-run with --format markdown","review_ms":0.4},"plan-clean":{"review":{"verdict":"pass","headline":"This plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).","headline_source":"template","plan":{"counts":{"create":4,"update":1,"delete":0,"replace":0},"total_changes":5,"destructive":0,"terraform_version":"1.9.8"},"policy":{"verdict":"pass","posture_score":100,"rules_evaluated":24,"resources_evaluated":5,"total_findings":0,"blocking_findings":0,"by_severity":{"critical":0,"high":0,"medium":0,"low":0,"info":0},"by_category":{"security":0,"cost":0,"reliability":0,"compliance":0,"hygiene":0,"destruction":0},"suppressed":0,"suppressed_rules":[],"rule_errors":0,"evaluated_at":"2026-12-09T08:41:04.394100+00:00"},"findings":[],"cost":{"before_monthly":373.4,"after_monthly":381.4,"delta":8.0,"annualized_delta":96.0,"priced_resources":2,"threshold":300.0,"exceeds_threshold":false},"cost_estimates":[{"address":"aws_s3_bucket.artifacts","resource_type":"aws_s3_bucket","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["storage billed at $0.023/GB-month (size unknown from plan)"]},{"address":"aws_security_group.app","resource_type":"aws_security_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","before_monthly":373.4,"after_monthly":373.4,"delta":0.0,"drivers":["db.r5.large on-demand @ $0.240/hr","Multi-AZ standby doubles instance cost","200 GB gp3 storage @ $0.115/GB-month"]},{"address":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["retention 30d @ $0.5/GB ingested"]},{"address":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","before_monthly":0.0,"after_monthly":8.0,"delta":8.0,"drivers":["100 GB gp3 @ $0.08/GB-month"]}],"drift":null,"drift_items":[]},"changes":[{"address":"aws_s3_bucket.artifacts","type":"aws_s3_bucket","name":"artifacts","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"acl","before":null,"after":"private","sensitive":false},{"name":"bucket","before":null,"after":"acme-artifacts","sensitive":false},{"name":"server_side_encryption_configuration","before":null,"after":[{"rule":[{"apply_server_side_encryption_by_default":[{"sse_algorithm":"aws:kms"}]}]}],"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_security_group.app","type":"aws_security_group","name":"app","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"egress","before":null,"after":[{"from_port":443,"to_port":443,"protocol":"tcp","cidr_blocks":["10.42.0.0/16"]}],"sensitive":false},{"name":"ingress","before":null,"after":[{"from_port":8080,"to_port":8080,"protocol":"tcp","cidr_blocks":["10.42.0.0/16"]}],"sensitive":false},{"name":"name","before":null,"after":"app","sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_db_instance.orders","type":"aws_db_instance","name":"orders","provider":"aws","action":"update","module":null,"monthly_delta":0.0,"attributes":[{"name":"backup_retention_period","before":14,"after":30,"sensitive":false}]},{"address":"aws_cloudwatch_log_group.app","type":"aws_cloudwatch_log_group","name":"app","provider":"aws","action":"create","module":null,"monthly_delta":0.0,"attributes":[{"name":"name","before":null,"after":"/app/prod","sensitive":false},{"name":"retention_in_days","before":null,"after":30,"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false}]},{"address":"aws_ebs_volume.data","type":"aws_ebs_volume","name":"data","provider":"aws","action":"create","module":null,"monthly_delta":8.0,"attributes":[{"name":"availability_zone","before":null,"after":"ap-south-1a","sensitive":false},{"name":"encrypted","before":null,"after":true,"sensitive":false},{"name":"size","before":null,"after":100,"sensitive":false},{"name":"tags","before":null,"after":{"Environment":"prod","Owner":"platform","CostCenter":"eng-101"},"sensitive":false},{"name":"type","before":null,"after":"gp3","sensitive":false}]}],"cost_estimates":[{"address":"aws_s3_bucket.artifacts","resource_type":"aws_s3_bucket","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["storage billed at $0.023/GB-month (size unknown from plan)"]},{"address":"aws_security_group.app","resource_type":"aws_security_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":[]},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","before_monthly":373.4,"after_monthly":373.4,"delta":0.0,"drivers":["db.r5.large on-demand @ $0.240/hr","Multi-AZ standby doubles instance cost","200 GB gp3 storage @ $0.115/GB-month"]},{"address":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","before_monthly":0.0,"after_monthly":0.0,"delta":0.0,"drivers":["retention 30d @ $0.5/GB ingested"]},{"address":"aws_ebs_volume.data","resource_type":"aws_ebs_volume","before_monthly":0.0,"after_monthly":8.0,"delta":8.0,"drivers":["100 GB gp3 @ $0.08/GB-month"]}],"markdown":"## DriftGuard plan review ![pass](https://img.shields.io/badge/policy-passed-brightgreen)\n\nThis plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).\n\n| | |\n| --- | --- |\n| **Verdict** | `PASS` |\n| **Posture score** | 100/100 |\n| **Changes** | +4 ~1 -0 !0 |\n| **Findings** | 0 total, 0 blocking |\n| **Monthly cost delta** | $8.00 ($96.00/yr) |\n\n### Cost impact\n\n| Resource | Before | After | Delta |\n| --- | ---: | ---: | ---: |\n| `aws_ebs_volume.data` | $0.00 | $8.00 | +$8.00 |\n\n_Estimates use an embedded list-price catalog; they exclude data transfer, requests and any usage-based charges._\n\n---\n<sub>DriftGuard reviewed 5 change(s) against 24 policies. Headline: template. Every number above is computed deterministically from the plan.<\/sub>","text":"==============================================================================\n  DriftGuard  |  verdict: PASS  |  posture: 100/100\n==============================================================================\n  Changes     +4  ~1  -0  !0\n  Findings    0 total, 0 blocking\n  Cost        +$8.00/mo (+$96.00/yr)\n\n  This plan is clean: 5 resource change(s) with no policy findings. The estimated monthly cost increase is $8.00 ($96 annualised).\n\n------------------------------------------------------------------------------\n  COST DRIVERS\n------------------------------------------------------------------------------\n        +$8.00/mo  aws_ebs_volume.data\n                            100 GB gp3 @ $0.08/GB-month\n==============================================================================\n  Markdown for a pull request: re-run with --format markdown","review_ms":0.1},"drift":{"summary":{"drifted":true,"resources_in_scope":4,"drifted_resources":4,"total_differences":7,"highest_risk":"critical","by_risk":{"critical":2,"high":2,"medium":3,"low":0},"by_kind":{"security":2,"capacity":2,"configuration":2,"metadata":0,"deleted":0,"destruction":1}},"items":[{"address":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","attribute":"acl","declared":"private","live":"public-read","kind":"security","risk":"critical","explanation":"'acl' changed from private to public-read outside Terraform. Security-relevant drift should be investigated as a potential unauthorised change, not silently re-applied."},{"address":"aws_security_group.bastion","resource_type":"aws_security_group","attribute":"ingress","declared":"[{'from_port': 22, 'cidr_blocks': ['10.42.0.0/16']}]","live":"[{'from_port': 22, 'cidr_blocks': ['0.0.0.0/0']}]","kind":"security","risk":"critical","explanation":"'ingress' now allows [{'from_port': 22, 'cidr_blocks': ['0.0.0.0/0']}] where the code allows [{'from_port': 22, 'cidr_blocks': ['10.42.0.0/16']}]. A rule opened to the internet outside Terraform is the classic signature of an unauthorised or emergency change \u2014 establish who made it before the next apply reverts it."},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","attribute":"deletion_protection","declared":"true","live":"false","kind":"configuration","risk":"high","explanation":"'deletion_protection' is true in code but false in the account. A destroy would succeed today. Re-apply to restore the protection, then find out who turned it off."},{"address":"aws_s3_bucket.customer_exports","resource_type":"aws_s3_bucket","attribute":"force_destroy","declared":"false","live":"true","kind":"destruction","risk":"high","explanation":"'force_destroy' is false in code but true in the account. With force_destroy enabled, a destroy deletes every object in the bucket rather than failing on a non-empty bucket."},{"address":"aws_cloudwatch_log_group.app","resource_type":"aws_cloudwatch_log_group","attribute":"retention_in_days","declared":"30","live":"7","kind":"configuration","risk":"medium","explanation":"'retention_in_days' changed from 30 to 7. The next apply will revert the live value to the declared one."},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","attribute":"allocated_storage","declared":"200","live":"400","kind":"capacity","risk":"medium","explanation":"'allocated_storage' changed from 200 to 400. Someone resized this outside Terraform, which usually means an emergency change that was never codified \u2014 decide whether to adopt the new value or revert it."},{"address":"aws_db_instance.orders","resource_type":"aws_db_instance","attribute":"instance_class","declared":"db.r5.large","live":"db.r5.2xlarge","kind":"capacity","risk":"medium","explanation":"'instance_class' changed from db.r5.large to db.r5.2xlarge. Someone resized this outside Terraform, which usually means an emergency change that was never codified \u2014 decide whether to adopt the new value or revert it."}],"declared":{"aws_s3_bucket.customer_exports":{"acl":"private","force_destroy":false,"tags":{"Environment":"prod","Owner":"data"}},"aws_security_group.bastion":{"ingress":[{"from_port":22,"cidr_blocks":["10.42.0.0/16"]}]},"aws_db_instance.orders":{"instance_class":"db.r5.large","multi_az":true,"deletion_protection":true,"allocated_storage":200},"aws_cloudwatch_log_group.app":{"retention_in_days":30}},"live":{"aws_s3_bucket.customer_exports":{"acl":"public-read","force_destroy":true,"tags":{"Environment":"prod","Owner":"data"}},"aws_security_group.bastion":{"ingress":[{"from_port":22,"cidr_blocks":["0.0.0.0/0"]}]},"aws_db_instance.orders":{"instance_class":"db.r5.2xlarge","multi_az":true,"deletion_protection":false,"allocated_storage":400},"aws_cloudwatch_log_group.app":{"retention_in_days":7}}},"rules":[{"id":"SEC001","title":"S3 bucket with public ACL","description":"S3 buckets must not be created with public-read or public-read-write ACLs.","severity":"critical","category":"security","resources":["aws_s3_bucket"],"remediation":"Remove the ACL and keep public access blocks enabled. Serve public assets through CloudFront with an Origin Access Control.","framework":"CIS AWS Foundations","control":"2.1.5"},{"id":"SEC002","title":"S3 bucket without default encryption","description":"New S3 buckets must enable default server-side encryption.","severity":"high","category":"security","resources":["aws_s3_bucket"],"remediation":"Add a server_side_encryption_configuration block using aws:kms or AES256.","framework":"CIS AWS Foundations","control":"2.1.1"},{"id":"SEC003","title":"S3 public access block disabled","description":"Account and bucket public access blocks must stay enabled.","severity":"critical","category":"security","resources":["aws_s3_bucket_public_access_block","aws_s3_bucket"],"remediation":"Set all four block_public_* flags to true.","framework":"CIS AWS Foundations","control":"2.1.4"},{"id":"SEC004","title":"Security group open to the internet","description":"Ingress from 0.0.0.0/0 must be limited to intended public ports.","severity":"high","category":"security","resources":["aws_security_group","aws_security_group_rule"],"remediation":"Restrict cidr_blocks to the load balancer's security group or a known CIDR range. For admin ports, use SSM Session Manager instead of open ingress.","framework":"CIS AWS Foundations","control":"5.2"},{"id":"SEC005","title":"Publicly accessible RDS instance","description":"Databases must not be reachable from the public internet.","severity":"critical","category":"security","resources":["aws_db_instance","aws_rds_cluster"],"remediation":"Set publicly_accessible = false and reach the database over the VPC or a bastion/SSM tunnel.","framework":"CIS AWS Foundations","control":"2.3.2"},{"id":"SEC006","title":"Unencrypted RDS storage","description":"RDS storage must be encrypted at rest.","severity":"high","category":"security","resources":["aws_db_instance"],"remediation":"Set storage_encrypted = true and kms_key_id to your CMK. Note that encryption cannot be toggled on an existing instance without a snapshot restore.","framework":"CIS AWS Foundations","control":"2.3.1"},{"id":"SEC007","title":"IAM policy with wildcard action","description":"Allow statements must not grant Action: *.","severity":"critical","category":"security","resources":["aws_iam_policy","aws_iam_role_policy","aws_iam_user_policy","aws_iam_group_policy","aws_iam_role"],"remediation":"Replace '*' with the specific actions the workload calls. Use IAM Access Analyzer to generate a least-privilege policy from observed activity.","framework":"CIS AWS Foundations","control":"1.16"},{"id":"SEC008","title":"Static IAM access key created","description":"Prefer roles, IRSA or OIDC federation over long-lived user keys.","severity":"high","category":"security","resources":["aws_iam_access_key"],"remediation":"Use an IAM role with GitHub OIDC federation for CI, and IRSA for Kubernetes workloads, so no static credential is ever stored.","framework":"CIS AWS Foundations","control":"1.4"},{"id":"SEC009","title":"CloudTrail logging disabled","description":"CloudTrail must remain enabled for the audit trail.","severity":"critical","category":"compliance","resources":["aws_cloudtrail"],"remediation":"Set enable_logging = true. Disabling CloudTrail removes the ability to investigate who changed what.","framework":"CIS AWS Foundations","control":"3.1"},{"id":"SEC010","title":"KMS key without rotation","description":"Customer-managed KMS keys should rotate automatically.","severity":"medium","category":"security","resources":["aws_kms_key"],"remediation":"Set enable_key_rotation = true.","framework":"CIS AWS Foundations","control":"3.7"},{"id":"SEC011","title":"ECR repository without image scanning","description":"ECR must scan images on push.","severity":"medium","category":"security","resources":["aws_ecr_repository"],"remediation":"Add image_scanning_configuration { scan_on_push = true }.","framework":"AWS Well-Architected","control":"SEC05-BP01"},{"id":"SEC012","title":"Unencrypted EBS volume","description":"EBS volumes must be encrypted at rest.","severity":"high","category":"security","resources":["aws_ebs_volume"],"remediation":"Set encrypted = true, or enable account-level EBS encryption by default.","framework":"CIS AWS Foundations","control":"2.2.1"},{"id":"SEC013","title":"Unrestricted security group egress","description":"Egress to 0.0.0.0/0 on all ports widens the exfiltration path.","severity":"low","category":"security","resources":["aws_security_group"],"remediation":"Scope egress to the destination security groups or CIDRs the workload actually calls; use VPC endpoints for AWS APIs.","framework":"AWS Well-Architected","control":"SEC05-BP02"},{"id":"REL001","title":"Deletion protection disabled","description":"Stateful resources should keep deletion protection enabled.","severity":"high","category":"reliability","resources":["aws_db_instance","aws_rds_cluster","aws_dynamodb_table","aws_redshift_cluster"],"remediation":"Set deletion_protection = true. If this is an intentional teardown, do it in a separate, reviewed change.","framework":"AWS Well-Architected","control":"REL09-BP02"},{"id":"REL002","title":"RDS without Multi-AZ","description":"Production databases should be Multi-AZ.","severity":"medium","category":"reliability","resources":["aws_db_instance"],"remediation":"Set multi_az = true in production; keep single-AZ for dev/test only.","framework":"AWS Well-Architected","control":"REL10-BP01"},{"id":"REL003","title":"Insufficient backup retention","description":"RDS backup retention must be at least 7 days.","severity":"high","category":"reliability","resources":["aws_db_instance","aws_rds_cluster"],"remediation":"Set backup_retention_period to at least 7 (30 for production).","framework":"AWS Well-Architected","control":"REL13-BP01"},{"id":"REL004","title":"Auto Scaling group in a single AZ","description":"ASGs should spread across at least two subnets.","severity":"medium","category":"reliability","resources":["aws_autoscaling_group"],"remediation":"Pass at least two private subnet ids to vpc_zone_identifier.","framework":"AWS Well-Architected","control":"REL10-BP02"},{"id":"DST001","title":"Stateful resource destroyed or replaced","description":"Plans that destroy databases, volumes or buckets need explicit review.","severity":"critical","category":"destruction","resources":["aws_db_instance","aws_rds_cluster","aws_dynamodb_table","aws_s3_bucket","aws_ebs_volume","aws_efs_file_system","aws_elasticache_cluster","aws_redshift_cluster","aws_secretsmanager_secret"],"remediation":"Take a final snapshot, or use create_before_destroy / deletion protection. If the replacement is intended, get a second reviewer to sign off explicitly.","framework":"AWS Well-Architected","control":"REL09-BP03"},{"id":"DST002","title":"S3 force_destroy enabled","description":"force_destroy silently deletes bucket contents on destroy.","severity":"high","category":"destruction","resources":["aws_s3_bucket"],"remediation":"Leave force_destroy = false outside of ephemeral test environments.","framework":"AWS Well-Architected","control":"REL09-BP03"},{"id":"COST001","title":"Very large instance class","description":"Flags instance types that are commonly over-provisioned.","severity":"medium","category":"cost","resources":["aws_instance","aws_db_instance","aws_rds_cluster_instance"],"remediation":"Check Compute Optimizer or RDS Performance Insights for actual utilisation before provisioning; rightsizing typically saves 30-40%.","framework":"FinOps","control":"Rightsizing"},{"id":"COST002","title":"Additional NAT gateway","description":"NAT gateways have a fixed hourly cost plus data processing charges.","severity":"info","category":"cost","resources":["aws_nat_gateway"],"remediation":"Use one shared NAT for non-production, or VPC endpoints for ECR/S3 to avoid per-GB NAT processing on image pulls.","framework":"FinOps","control":"Network egress"},{"id":"COST003","title":"gp2 volume instead of gp3","description":"gp3 is cheaper per GB with independent IOPS provisioning.","severity":"low","category":"cost","resources":["aws_ebs_volume"],"remediation":"Set type = 'gp3'; the migration is online and reversible.","framework":"FinOps","control":"Storage class"},{"id":"COST004","title":"Log group without retention","description":"Unbounded log retention is a silent, growing line item.","severity":"low","category":"cost","resources":["aws_cloudwatch_log_group"],"remediation":"Set retention_in_days to a deliberate value (30 in prod, 7 in dev).","framework":"FinOps","control":"Observability spend"},{"id":"HYG001","title":"Missing required tags","description":"Resources must carry Environment, Owner and CostCenter tags.","severity":"low","category":"hygiene","resources":["*"],"remediation":"Add the tags block, or rely on provider default_tags and exclude the resource from this rule explicitly.","framework":"FinOps","control":"Cost allocation"}]}</script>
+<script>
+(function () {
+  "use strict";
+
+  const DATA = JSON.parse(document.getElementById("demo-data").textContent);
+  const $ = (sel) => document.querySelector(sel);
+  const money = (n) => "$" + Number(n).toLocaleString("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+  const moneyWhole = (n) => "$" + Math.round(Number(n)).toLocaleString("en-US");
+  const esc = (s) => String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  // ---------- tabs ----------
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.getElementById(tab.getAttribute("aria-controls")).classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
+  // ---------- plan review ----------
+  let scenario = "plan-risky";
+  let severityFilter = "all";
+  let selectedIndex = -1;
+
+  function statCard(label, value, cls) {
+    return '<div class="stat"><div class="k">' + esc(label) + '</div>' +
+           '<div class="v ' + (cls || "") + '">' + value + '</div></div>';
+  }
+
+  function renderVerdict(review) {
+    const banner = $("#verdict-banner");
+    banner.className = "verdict " + (review.verdict === "fail" ? "fail" : "pass");
+    $("#verdict-label").textContent = review.verdict.toUpperCase();
+    $("#verdict-title").textContent = review.headline;
+
+    const p = review.policy;
+    const bits = [];
+    bits.push(p.total_findings + " finding" + (p.total_findings === 1 ? "" : "s"));
+    bits.push(p.blocking_findings + " blocking");
+    bits.push("posture " + p.posture_score + "/100");
+    if (review.drift && review.drift.drifted) bits.push("drift detected");
+    $("#verdict-sub").textContent = bits.join("  ·  ") + "  ·  " + review.plan.total_changes +
+      " resource change" + (review.plan.total_changes === 1 ? "" : "s");
+  }
+
+  function renderStats(review, extra) {
+    const cost = review.cost;
+    let html = "";
+    html += statCard("Findings", review.policy.total_findings);
+    html += statCard("Blocking", review.policy.blocking_findings,
+                     review.policy.blocking_findings ? "neg" : "pos");
+    html += statCard("Posture score", review.policy.posture_score + "<span style=\"font-size:14px;color:#64748b\">/100</span>");
+    html += statCard("Cost delta / mo", (cost.delta >= 0 ? "+" : "") + money(cost.delta),
+                     cost.exceeds_threshold ? "neg" : "");
+    html += statCard("Annualised", moneyWhole(cost.annualized_delta));
+    if (extra && extra.review_ms != null) {
+      html += statCard("Review time", extra.review_ms + " ms");
+    }
+    $("#stats").innerHTML = html;
+  }
+
+  function renderChips(review) {
+    const counts = review.policy.by_severity;
+    const order = ["critical", "high", "medium", "low", "info"];
+    let html = '<button class="chip" data-sev="all" aria-pressed="' +
+      (severityFilter === "all") + '">All (' + review.policy.total_findings + ')</button>';
+    order.forEach((sev) => {
+      if (!counts[sev]) return;
+      html += '<button class="chip" data-sev="' + sev + '" aria-pressed="' +
+        (severityFilter === sev) + '">' + sev + ' (' + counts[sev] + ')</button>';
+    });
+    $("#severity-chips").innerHTML = html;
+    $("#severity-chips").querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        severityFilter = chip.getAttribute("data-sev");
+        selectedIndex = -1;
+        renderFindings();
+      });
+    });
+  }
+
+  function renderFindings() {
+    const review = DATA[scenario].review;
+    const rows = review.findings
+      .map((finding, index) => ({ finding, index }))
+      .filter(({ finding }) => severityFilter === "all" || finding.severity === severityFilter);
+
+    const body = $("#findings-body");
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="4" class="empty">No findings at this severity.</td></tr>';
+      $("#finding-detail").innerHTML = "";
+      return;
+    }
+
+    body.innerHTML = rows.map(({ finding, index }) => (
+      '<tr data-index="' + index + '" class="' + (index === selectedIndex ? "selected" : "") + '">' +
+        '<td><span class="sev ' + finding.severity + '">' + finding.severity + '</span></td>' +
+        '<td class="rule-id">' + esc(finding.rule_id) + '</td>' +
+        '<td class="mono" style="font-size:12px">' + esc(finding.resource) + '</td>' +
+        '<td>' + esc(finding.title) + '</td>' +
+      '</tr>'
+    )).join("");
+
+    body.querySelectorAll("tr").forEach((row) => {
+      row.addEventListener("click", () => {
+        selectedIndex = Number(row.getAttribute("data-index"));
+        renderFindings();
+        renderDetail(review.findings[selectedIndex]);
+      });
+    });
+
+    if (selectedIndex >= 0 && review.findings[selectedIndex]) {
+      renderDetail(review.findings[selectedIndex]);
+    } else {
+      $("#finding-detail").innerHTML = "";
+    }
+  }
+
+  function renderDetail(finding) {
+    const frameworks = finding.framework
+      ? '<p><strong>Maps to</strong>: ' + esc(finding.framework) +
+        (finding.control ? " · control " + esc(finding.control) : "") + '</p>'
+      : "";
+    $("#finding-detail").innerHTML =
+      '<div class="detail">' +
+        '<h4><span class="sev ' + finding.severity + '">' + finding.severity + '</span> ' +
+        '<span class="rule-id">' + esc(finding.rule_id) + '</span> ' + esc(finding.title) + '</h4>' +
+        '<p class="mono" style="font-size:12.5px;color:#64748b">' + esc(finding.resource) + '</p>' +
+        '<p>' + esc(finding.message) + '</p>' +
+        frameworks +
+        '<p class="fix"><b>Remediation:</b> ' + esc(finding.remediation) + '</p>' +
+      '</div>';
+    $("#finding-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function renderChanges() {
+    const changes = DATA[scenario].changes;
+    $("#changes-list").innerHTML = changes.map((change) => {
+      const attrs = change.attributes
+        .filter((a) => a.name !== "tags_all")
+        .slice(0, 2)
+        .map((a) => a.name)
+        .join(", ");
+      return '<div class="change">' +
+        '<span class="action ' + change.action + '">' + change.action + '</span>' +
+        '<div><div class="addr">' + esc(change.address) + '</div>' +
+        '<div style="color:#64748b;font-size:12px">' + esc(attrs) + '</div></div>' +
+      '</div>';
+    }).join("");
+  }
+
+  function renderScenario(name) {
+    scenario = name;
+    severityFilter = "all";
+    selectedIndex = -1;
+    const data = DATA[name];
+    document.querySelectorAll("[data-scenario]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-scenario") === name));
+    });
+    renderVerdict(data.review);
+    renderStats(data.review, data);
+    renderChips(data.review);
+    renderFindings();
+    renderChanges();
+  }
+
+  document.querySelectorAll("[data-scenario]").forEach((btn) => {
+    btn.addEventListener("click", () => renderScenario(btn.getAttribute("data-scenario")));
+  });
+
+  // ---------- cost ----------
+  function renderCost() {
+    const data = DATA[scenario];
+    const cost = data.review.cost;
+    $("#cost-caption").textContent = "Scenario: " +
+      (scenario === "plan-risky" ? "risky plan" : "clean plan") +
+      ". Six resources are priced; everything else is unpriced in the embedded catalog and " +
+      "contributes $0.";
+
+    $("#cost-stats").innerHTML =
+      statCard("Before", money(cost.before_monthly)) +
+      statCard("After", money(cost.after_monthly)) +
+      statCard("Delta / month", (cost.delta >= 0 ? "+" : "") + money(cost.delta),
+               cost.delta > 0 ? "neg" : "pos") +
+      statCard("Annualised", moneyWhole(cost.annualized_delta)) +
+      statCard("Threshold", cost.threshold == null ? "not set" : moneyWhole(cost.threshold)) +
+      statCard("Status", cost.exceeds_threshold ? "breached" : "within",
+               cost.exceeds_threshold ? "neg" : "pos");
+
+    const drivers = data.cost_estimates
+      .filter((e) => Math.abs(e.after_monthly - e.before_monthly) > 0.005)
+      .sort((a, b) => Math.abs(b.after_monthly - b.before_monthly) -
+                      Math.abs(a.after_monthly - a.before_monthly));
+    const max = Math.max.apply(null, drivers.map((d) =>
+      Math.abs(d.after_monthly - d.before_monthly)));
+
+    $("#cost-bars").innerHTML = drivers.map((d) => {
+      const delta = d.after_monthly - d.before_monthly;
+      const width = max ? Math.max(2, Math.round(Math.abs(delta) / max * 100)) : 0;
+      return '<div class="bar-row">' +
+        '<div class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">' +
+          esc(d.address) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + width + '%"></div></div>' +
+        '<div class="bar-val">' + (delta >= 0 ? "+" : "") + money(delta) + '</div>' +
+      '</div>';
+    }).join("");
+
+    $("#cost-table").innerHTML = data.cost_estimates
+      .filter((e) => e.before_monthly || e.after_monthly)
+      .map((e) => {
+        const delta = e.after_monthly - e.before_monthly;
+        return '<tr>' +
+          '<td class="mono" style="font-size:12px">' + esc(e.address) + '</td>' +
+          '<td>' + money(e.before_monthly) + '</td>' +
+          '<td>' + money(e.after_monthly) + '</td>' +
+          '<td style="font-weight:600;color:' + (delta >= 0 ? "#dc2626" : "#059669") + '">' +
+            (delta >= 0 ? "+" : "") + money(delta) + '</td>' +
+        '</tr>';
+      }).join("");
+  }
+
+  // ---------- drift ----------
+  function renderDrift() {
+    const drift = DATA.drift;
+    const summary = drift.summary;
+    $("#drift-stats").innerHTML =
+      statCard("Drifted resources", summary.drifted_resources) +
+      statCard("Differences", summary.total_differences) +
+      statCard("Highest risk", summary.highest_risk || "none",
+               summary.highest_risk === "critical" ? "neg" : "") +
+      statCard("Security", summary.by_kind.security || 0) +
+      statCard("Capacity changes", summary.by_kind.capacity || 0);
+
+    const byRisk = { critical: 0, high: 1, medium: 2, low: 3 };
+    const items = drift.items.slice().sort((a, b) => (byRisk[a.risk] ?? 9) - (byRisk[b.risk] ?? 9));
+
+    $("#drift-list").innerHTML = items.map((item) => {
+      const showDiff = item.declared !== undefined && item.live !== undefined &&
+        JSON.stringify(item.declared) !== JSON.stringify(item.live);
+      return '<div class="drift-item ' + item.risk + '">' +
+        '<div class="drift-head">' +
+          '<span class="sev ' + item.risk + '">' + item.risk + '</span>' +
+          '<span class="mono" style="font-size:12.5px">' + esc(item.address) + '</span>' +
+          '<span style="color:#64748b;font-size:12px">' + esc(item.kind) + '</span>' +
+        '</div>' +
+        (showDiff
+          ? '<div class="diff" style="margin-top:6px">' + esc(item.attribute) + ': ' +
+            '<del>' + esc(JSON.stringify(item.declared)) + '</del> → ' +
+            '<ins>' + esc(JSON.stringify(item.live)) + '</ins></div>'
+          : '') +
+        '<p style="margin:8px 0 0;font-size:13.5px">' + esc(item.explanation) + '</p>' +
+      '</div>';
+    }).join("");
+  }
+
+  // ---------- rules ----------
+  let categoryFilter = "all";
+  function renderRules() {
+    const rules = DATA.rules;
+    const categories = Array.from(new Set(rules.map((r) => r.category))).sort();
+    let chips = '<button class="chip" data-cat="all" aria-pressed="' +
+      (categoryFilter === "all") + '">All (' + rules.length + ')</button>';
+    categories.forEach((cat) => {
+      chips += '<button class="chip" data-cat="' + cat + '" aria-pressed="' +
+        (categoryFilter === cat) + '">' + cat + '</button>';
+    });
+    $("#category-chips").innerHTML = chips;
+    $("#category-chips").querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        categoryFilter = chip.getAttribute("data-cat");
+        renderRules();
+      });
+    });
+
+    const shown = rules.filter((r) => categoryFilter === "all" || r.category === categoryFilter);
+    $("#rules-body").innerHTML = shown.map((rule) => {
+      const resources = rule.resources[0] === "*"
+        ? "all resource types"
+        : rule.resources.map((r) => '<code>' + esc(r) + '</code>').join(", ");
+      return '<tr>' +
+        '<td class="rule-id">' + esc(rule.id) + '</td>' +
+        '<td><span class="sev ' + rule.severity + '">' + rule.severity + '</span></td>' +
+        '<td>' + esc(rule.title) +
+          '<div style="color:#64748b;font-size:12.5px;margin-top:2px">' + esc(rule.description) + '</div>' +
+        '</td>' +
+        '<td style="font-size:12.5px">' + esc(rule.framework) +
+          (rule.control ? '<div style="color:#64748b">' + esc(rule.control) + '</div>' : '') + '</td>' +
+        '<td style="font-size:12px">' + resources + '</td>' +
+      '</tr>';
+    }).join("");
+  }
+
+  // ---------- boot ----------
+  renderScenario("plan-risky");
+  renderCost();
+  renderDrift();
+  renderRules();
+})();
+</script>
+</body>
+</html>
